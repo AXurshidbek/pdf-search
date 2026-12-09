@@ -98,6 +98,10 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
+# In production WhiteNoise serves the output of `collectstatic` (run in the
+# Docker build). In development it reads the static directories directly.
+WHITENOISE_AUTOREFRESH = DEBUG
+WHITENOISE_USE_FINDERS = DEBUG
 
 MEDIA_ROOT = DATA_DIR / "media"
 MEDIA_URL = "media/"
