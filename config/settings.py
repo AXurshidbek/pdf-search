@@ -125,6 +125,7 @@ CHUNK_OVERLAP_WORDS = env_int("CHUNK_OVERLAP_WORDS", 30)
 # Search (see documents/services/search_service.py)
 SEARCH_RESULT_LIMIT = env_int("SEARCH_RESULT_LIMIT", 10)
 SEARCH_MIN_QUERY_LENGTH = env_int("SEARCH_MIN_QUERY_LENGTH", 3)
+SEARCH_MIN_SIMILARITY = float(os.environ.get("SEARCH_MIN_SIMILARITY", "0.80"))
 
 LOGGING = {
     "version": 1,
