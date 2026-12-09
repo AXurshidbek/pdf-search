@@ -1,0 +1,11 @@
+{% if document.is_stalled %}
+  <span class="badge badge-failed">{% include "icons/alert.svg" %} Toʻxtab qolgan</span>
+{% elif document.status == "pending" %}
+  <span class="badge badge-pending">{% include "icons/clock.svg" %} {{ document.get_status_display }}</span>
+{% elif document.status == "processing" %}
+  <span class="badge badge-processing"><span class="spinner" aria-hidden="true"></span> {{ document.get_status_display }}</span>
+{% elif document.status == "ready" %}
+  <span class="badge badge-ready">{% include "icons/check.svg" %} {{ document.get_status_display }}</span>
+{% else %}
+  <span class="badge badge-failed">{% include "icons/alert.svg" %} {{ document.get_status_display }}</span>
+{% endif %}

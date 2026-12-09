@@ -1,23 +1,37 @@
 {% if error %}
-  <p class="alert alert-error" role="alert">{{ error }}</p>
+  <div class="notice notice-error" role="alert">{% include "icons/alert.svg" %}<span>{{ error }}</span></div>
 {% elif not results %}
-  <p class="empty-state">«{{ query }}» soʻrovi boʻyicha yetarlicha oʻxshash parcha topilmadi. Boshqa soʻzlar bilan yozib koʻring.</p>
+  <div class="empty-state">
+    {% include "icons/search.svg" %}
+    <p class="empty-title">Mos parcha topilmadi</p>
+    <p>«{{ query }}» soʻrovi boʻyicha yetarlicha oʻxshash matn yoʻq. Boshqa soʻzlar bilan yoki toʻliqroq yozib koʻring.</p>
+  </div>
 {% else %}
-  <p class="results-summary">«{{ query }}» boʻyicha {{ results|length }} ta eng oʻxshash parcha.</p>
-  <p class="results-note">Oʻxshashlik foizi — soʻrov va parcha maʼnolari orasidagi kosinus oʻxshashlik (×100). U natijalarni tartiblash uchun ishlatiladi va javob toʻgʻri ekanining ehtimoli emas.</p>
+  <div class="results-header">
+    <p class="results-summary">«{{ query }}» boʻyicha {{ results|length }} ta eng oʻxshash parcha</p>
+    <p class="results-note">Oʻxshashlik — soʻrov va parcha maʼnolari orasidagi kosinus oʻxshashlik (×100). U natijalarni tartiblash uchun ishlatiladi va javob toʻgʻri ekanining ehtimoli emas.</p>
+  </div>
   <ol class="result-list">
     {% for result in results %}
       <li class="result">
         <div class="result-header">
-          <span class="result-rank">{{ forloop.counter }}.</span>
-          <a class="result-document" href="{% url 'documents:file' result.document_id %}#page={{ result.page_number }}" target="_blank" rel="noopener">{{ result.document_name }}</a>
-          <span class="result-page">{{ result.page_number }}-sahifa</span>
-          <span class="result-score">{{ result.similarity_percent }}% oʻxshashlik</span>
+          <span class="result-rank">{{ forloop.counter }}</span>
+          <div class="result-source">
+            <a class="result-document" href="{% url 'documents:file' result.document_id %}#page={{ result.page_number }}"
+               target="_blank" rel="noopener" title="PDF faylni shu sahifada ochish">
+              {% include "icons/file.svg" %}<span>{{ result.document_name }}</span>
+            </a>
+            <span class="pill">{{ result.page_number }}-sahifa</span>
+          </div>
+          <div class="score" title="Kosinus oʻxshashlik: {{ result.similarity|floatformat:4 }}">
+            <span class="score-value">{{ result.similarity_percent }}%</span>
+            <span class="score-bar"><span style="width: {{ result.similarity_percent|stringformat:'.1f' }}%"></span></span>
+          </div>
         </div>
         {% with excerpt=result.text|truncatewords:60 %}
           <p class="result-text">{{ excerpt }}</p>
           {% if excerpt != result.text %}
-            <details>
+            <details class="result-more">
               <summary>Toʻliq parchani koʻrsatish</summary>
               <p class="result-text">{{ result.text }}</p>
             </details>
