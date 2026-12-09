@@ -5,6 +5,7 @@ from documents.services.chunking_service import (
     chunk_pages,
     normalize_text,
     split_into_chunks,
+    split_sentences,
     unify_apostrophes,
 )
 from documents.services.pdf_service import PageText
@@ -122,3 +123,13 @@ def test_chunk_pages_keeps_page_numbers_and_never_mixes_pages():
     assert all("Toshkent" not in chunk.text for chunk in page_one)
     assert chunks[-1].text == "Oʻzbekiston Respublikasi poytaxti Toshkent shahri."
     assert chunks[-1].position == 0
+
+
+def test_split_sentences_cuts_long_sentences():
+    text = "Birinchi gap. " + " ".join(f"soz{n}" for n in range(50)) + ". Oxirgi gap!"
+
+    sentences = split_sentences(text, max_words=20)
+
+    assert sentences[0] == "Birinchi gap."
+    assert sentences[-1] == "Oxirgi gap!"
+    assert [len(sentence.split()) for sentence in sentences[1:-1]] == [20, 20, 10]

@@ -3,7 +3,13 @@ import pytest
 
 from documents.models import Document, DocumentPage, TextChunk
 from documents.services import embedding_service, search_service
-from documents.services.search_service import SearchError, SearchResult, rank_by_similarity
+from documents.services.search_service import (
+    SearchError,
+    SearchResult,
+    Snippet,
+    pick_snippets,
+    rank_by_similarity,
+)
 
 
 def add_page(document: Document, page_number: int, *chunk_texts: str) -> DocumentPage:
@@ -112,6 +118,7 @@ class TestSearch:
             page_number=9,
             text="Amir Temur buyuk sarkarda edi",
             similarity=pytest.approx(results[0].similarity),
+            snippet=Snippet(before="", match="Amir Temur buyuk sarkarda edi", after=""),
         )
         assert results[0].similarity > results[1].similarity
         assert 0 < results[0].similarity_percent <= 100
@@ -156,7 +163,73 @@ class TestSearch:
 
 
 def test_similarity_percent_formatting():
-    result = SearchResult("a.pdf", 1, 1, "matn", similarity=0.87654)
+    snippet = Snippet("", "matn", "")
+    result = SearchResult("a.pdf", 1, 1, "matn", similarity=0.87654, snippet=snippet)
 
     assert result.similarity_percent == 87.7
-    assert SearchResult("a.pdf", 1, 1, "matn", similarity=-0.2).similarity_percent == 0.0
+    negative = SearchResult("a.pdf", 1, 1, "matn", similarity=-0.2, snippet=snippet)
+    assert negative.similarity_percent == 0.0
+
+
+def chunk(text: str, store_sentence_vectors: bool = False) -> TextChunk:
+    """An unsaved chunk, optionally with its sentence vectors already stored."""
+    stored = b""
+    if store_sentence_vectors:
+        [matrix] = embedding_service.embed_sentences([text])
+        stored = embedding_service.matrix_to_bytes(matrix)
+    return TextChunk(text=text, sentence_embeddings=stored)
+
+
+class TestPickSnippets:
+    PASSAGE = (
+        "Samarqand qadimiy shahar. "
+        "Registon maydonida uchta madrasa joylashgan. "
+        "Shahar aholisi bir million kishiga yaqin."
+    )
+
+    def test_picks_sentence_most_similar_to_query(self, fake_model):
+        query_vector = embedding_service.embed_query("Registon maydonida madrasa")
+
+        [snippet] = pick_snippets([chunk(self.PASSAGE)], query_vector)
+
+        assert snippet.match == "Registon maydonida uchta madrasa joylashgan."
+        assert snippet.before == "Samarqand qadimiy shahar."
+        assert snippet.after == "Shahar aholisi bir million kishiga yaqin."
+
+    def test_long_context_is_trimmed(self, fake_model):
+        long_before = " ".join(f"oldingi{n}" for n in range(30)) + "."
+        long_after = " ".join(f"keyingi{n}" for n in range(30)) + "."
+        text = f"{long_before} Orol dengizi qurimoqda. {long_after}"
+
+        [snippet] = pick_snippets([chunk(text)], embedding_service.embed_query("Orol dengizi"))
+
+        assert snippet.match == "Orol dengizi qurimoqda."
+        assert snippet.before.startswith("… ") and len(snippet.before.split()) == 13
+        assert snippet.after.endswith(" …") and len(snippet.after.split()) == 13
+
+    def test_stored_sentence_vectors_are_used_without_calling_the_model(self, fake_model):
+        stored_chunk = chunk(self.PASSAGE, store_sentence_vectors=True)
+        query_vector = embedding_service.embed_query("Registon madrasa")
+        calls_before = len(fake_model.received_inputs)
+
+        [snippet] = pick_snippets([stored_chunk], query_vector)
+
+        assert snippet.match == "Registon maydonida uchta madrasa joylashgan."
+        assert len(fake_model.received_inputs) == calls_before
+
+    def test_missing_or_stale_vectors_are_computed_in_one_batch(self, fake_model, settings):
+        stale = chunk("Navoiy shoir. Xamsa.")
+        stale.sentence_embeddings = b"\x00" * settings.EMBEDDING_DIMENSION * 4  # 1 row, not 2
+        stored = chunk("Temur. Navoiy davri.", store_sentence_vectors=True)
+        query_vector = embedding_service.embed_query("Navoiy")
+        calls_before = len(fake_model.received_inputs)
+
+        snippets = pick_snippets([stale, stored, chunk("Bobur. Navoiy keldi.")], query_vector)
+
+        assert [s.match for s in snippets] == ["Navoiy shoir.", "Navoiy davri.", "Navoiy keldi."]
+        assert fake_model.received_inputs[calls_before:] == [
+            "passage: Navoiy shoir.",
+            "passage: Xamsa.",
+            "passage: Bobur.",
+            "passage: Navoiy keldi.",
+        ]

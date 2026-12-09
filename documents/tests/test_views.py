@@ -305,3 +305,19 @@ def test_stalled_document_stops_polling_and_explains(client, create_document):
     assert "hx-trigger" not in content
     assert "toʻxtab qolgan" in content
     assert "Qayta indekslash" in content
+
+
+def test_search_results_highlight_best_sentence(client, fake_model, create_document, settings):
+    settings.SEARCH_MIN_SIMILARITY = 0.0
+    sentences = [f"Bu {n}-gap boshqa mavzuda." for n in range(12)]
+    sentences.insert(6, "Registon maydonida uchta madrasa bor.")
+    document = create_document([" ".join(sentences)], name="samarqand.pdf")
+    indexing_service.index_document(document.pk)
+
+    response = client.get(
+        reverse("documents:search"), {"q": "Registon madrasa"}, headers={"HX-Request": "1"}
+    )
+
+    content = response.content.decode()
+    assert "<mark>Registon maydonida uchta madrasa bor.</mark>" in content
+    assert "Toʻliq parchani koʻrsatish" in content
