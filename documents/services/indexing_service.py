@@ -12,6 +12,7 @@ transaction, so a failure can never leave a half-indexed document behind.
 
 import hashlib
 import logging
+from dataclasses import dataclass
 
 from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
@@ -129,7 +130,7 @@ def index_document(document_id: int) -> None:
     document = Document.objects.get(pk=document_id)
     logger.info("Indexing document %s (%s)", document.pk, document.original_name)
     try:
-        pages, chunks, vectors = _build_index(document)
+        pages, chunks = _build_index(document)
     except IndexingError as exc:
         _mark_failed(document_id, str(exc))
         return
@@ -140,10 +141,19 @@ def index_document(document_id: int) -> None:
         _mark_failed(document_id, UNEXPECTED_ERROR_MESSAGE)
         return
 
-    _save_index(document_id, pages, chunks, vectors)
+    _save_index(document_id, pages, chunks)
 
 
-def _build_index(document: Document) -> tuple[list[PageText], list[Chunk], list[bytes]]:
+@dataclass(frozen=True)
+class EmbeddedChunk:
+    """A chunk with its serialized passage and per-sentence embeddings."""
+
+    chunk: Chunk
+    embedding: bytes
+    sentence_embeddings: bytes
+
+
+def _build_index(document: Document) -> tuple[list[PageText], list[EmbeddedChunk]]:
     """Extract, chunk and embed the document in memory (no database writes)."""
     try:
         pages = pdf_service.extract_pages(document.file.path)
@@ -154,18 +164,25 @@ def _build_index(document: Document) -> tuple[list[PageText], list[Chunk], list[
     if not chunks:
         raise IndexingError(NO_TEXT_MESSAGE)
 
+    texts = [chunk.text for chunk in chunks]
     try:
-        vectors = embedding_service.embed_passages([chunk.text for chunk in chunks])
-        serialized = [embedding_service.vector_to_bytes(vector) for vector in vectors]
+        vectors = embedding_service.embed_passages(texts)
+        sentence_matrices = embedding_service.embed_sentences(texts)
+        embedded = [
+            EmbeddedChunk(
+                chunk=chunk,
+                embedding=embedding_service.vector_to_bytes(vector),
+                sentence_embeddings=embedding_service.matrix_to_bytes(matrix),
+            )
+            for chunk, vector, matrix in zip(chunks, vectors, sentence_matrices, strict=True)
+        ]
     except EmbeddingError as exc:
         raise IndexingError(f"Matn vektorlarini hisoblashda xatolik: {exc}") from exc
 
-    return pages, chunks, serialized
+    return pages, embedded
 
 
-def _save_index(
-    document_id: int, pages: list[PageText], chunks: list[Chunk], vectors: list[bytes]
-) -> None:
+def _save_index(document_id: int, pages: list[PageText], chunks: list[EmbeddedChunk]) -> None:
     with transaction.atomic():
         # The user may have deleted the document while it was being processed.
         if not Document.objects.filter(pk=document_id).exists():
@@ -179,12 +196,13 @@ def _save_index(
         page_ids = {row.page_number: row.pk for row in page_rows}
         TextChunk.objects.bulk_create(
             TextChunk(
-                page_id=page_ids[chunk.page_number],
-                position=chunk.position,
-                text=chunk.text,
-                embedding=vector,
+                page_id=page_ids[item.chunk.page_number],
+                position=item.chunk.position,
+                text=item.chunk.text,
+                embedding=item.embedding,
+                sentence_embeddings=item.sentence_embeddings,
             )
-            for chunk, vector in zip(chunks, vectors, strict=True)
+            for item in chunks
         )
         Document.objects.filter(pk=document_id).update(
             status=Document.Status.READY,

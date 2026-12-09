@@ -17,7 +17,7 @@ import numpy as np
 from django.conf import settings
 from sentence_transformers import SentenceTransformer
 
-from .chunking_service import unify_apostrophes
+from .chunking_service import SENTENCE_MAX_WORDS, split_sentences, unify_apostrophes
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +56,23 @@ def embed_query(text: str) -> np.ndarray:
     return _encode([text], QUERY_PREFIX)[0]
 
 
+def embed_sentences(texts: list[str]) -> list[np.ndarray]:
+    """Embed every sentence of every text in one batch.
+
+    Returns one (number_of_sentences, dimension) matrix per text; row ``i``
+    belongs to ``split_sentences(text, SENTENCE_MAX_WORDS)[i]``.
+    """
+    sentence_lists = [split_sentences(text, SENTENCE_MAX_WORDS) for text in texts]
+    vectors = embed_passages([sentence for sentences in sentence_lists for sentence in sentences])
+
+    matrices = []
+    start = 0
+    for sentences in sentence_lists:
+        matrices.append(vectors[start : start + len(sentences)])
+        start += len(sentences)
+    return matrices
+
+
 def vector_to_bytes(vector: np.ndarray) -> bytes:
     """Serialize one vector for storage in the database."""
     _check_dimension(vector.shape[-1])
@@ -71,6 +88,23 @@ def vector_from_bytes(data: bytes) -> np.ndarray:
             f"({settings.EMBEDDING_DIMENSION} float32 values)."
         )
     return np.frombuffer(data, dtype=VECTOR_DTYPE)
+
+
+def matrix_to_bytes(matrix: np.ndarray) -> bytes:
+    """Serialize several vectors (one per row) for storage in the database."""
+    _check_dimension(matrix.shape[-1])
+    return matrix.astype(VECTOR_DTYPE).tobytes()
+
+
+def matrix_from_bytes(data: bytes, rows: int) -> np.ndarray:
+    """Deserialize ``rows`` stored vectors, rejecting data of the wrong size."""
+    expected_size = rows * settings.EMBEDDING_DIMENSION * np.dtype(VECTOR_DTYPE).itemsize
+    if len(data) != expected_size:
+        raise EmbeddingError(
+            f"Stored matrix has {len(data)} bytes, expected {expected_size} "
+            f"({rows} vectors of {settings.EMBEDDING_DIMENSION} float32 values)."
+        )
+    return np.frombuffer(data, dtype=VECTOR_DTYPE).reshape(rows, settings.EMBEDDING_DIMENSION)
 
 
 def _load_model() -> SentenceTransformer:

@@ -16,6 +16,10 @@ from dataclasses import dataclass
 
 from .pdf_service import PageText
 
+# Sentences longer than this are cut when sentences are embedded for result
+# snippets (see embedding_service.embed_sentences).
+SENTENCE_MAX_WORDS = 35
+
 # Pages with fewer words than this (page numbers, running headers, a lone
 # title) carry no searchable meaning and would only produce noisy matches.
 MIN_CHUNK_WORDS = 5

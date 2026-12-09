@@ -96,6 +96,9 @@ class TextChunk(models.Model):
     position = models.PositiveIntegerField(help_text="Order of the chunk within its page.")
     text = models.TextField()
     embedding = models.BinaryField()
+    # One vector per sentence of ``text`` (see embedding_service.embed_sentences),
+    # used to pick the highlighted snippet in search results.
+    sentence_embeddings = models.BinaryField(default=b"")
 
     class Meta:
         ordering = ["page", "position"]

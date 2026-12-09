@@ -15,9 +15,9 @@ How a query is answered:
    ("futbol chempionati") reach about 0.82, so the floor (0.80) only removes
    clearly weak passages; it cannot prove that a result is relevant.
 7. A 150-word passage is too long to read as an answer, so for each result
-   the sentence most similar to the query is picked as a highlighted snippet
-   (its sentences are embedded with the same model). This only affects what
-   is displayed, never the ranking or the score.
+   the sentence most similar to the query is picked as a highlighted snippet.
+   Sentence vectors are computed once at indexing time and stored with the
+   chunk. This only affects what is displayed, never the ranking or the score.
 
 For the expected data size (a few thousand chunks of 384 floats, a few MB)
 this brute-force scan takes milliseconds, so no vector database is needed.
@@ -32,7 +32,7 @@ from django.conf import settings
 from documents.models import Document, TextChunk
 
 from . import embedding_service
-from .chunking_service import normalize_text, split_sentences
+from .chunking_service import SENTENCE_MAX_WORDS, normalize_text, split_sentences
 from .embedding_service import EmbeddingError
 
 logger = logging.getLogger(__name__)
@@ -42,10 +42,8 @@ class SearchError(Exception):
     """A search that cannot be run; the message is shown to the user."""
 
 
-# Snippet sizes, in words: longer sentences are cut into pieces of at most
-# SNIPPET_SENTENCE_WORDS, and up to SNIPPET_CONTEXT_WORDS words of the
-# neighbouring sentences are shown around the best one.
-SNIPPET_SENTENCE_WORDS = 35
+# Up to this many words of the neighbouring sentences are shown around the
+# best-matching sentence.
 SNIPPET_CONTEXT_WORDS = 12
 
 
@@ -167,7 +165,7 @@ def _build_results(
     )
     # A document may have been deleted while we were ranking.
     found = [(chunks[chunk_id], score) for chunk_id, score in matches if chunk_id in chunks]
-    snippets = pick_snippets([chunk.text for chunk, _ in found], query_vector)
+    snippets = pick_snippets([chunk for chunk, _ in found], query_vector)
     return [
         SearchResult(
             document_name=chunk.page.document.original_name,
@@ -181,23 +179,37 @@ def _build_results(
     ]
 
 
-def pick_snippets(texts: list[str], query_vector: np.ndarray) -> list[Snippet]:
-    """For each text, find the sentence most similar to the query.
+def pick_snippets(chunks: list[TextChunk], query_vector: np.ndarray) -> list[Snippet]:
+    """For each chunk, find the sentence most similar to the query."""
+    sentence_lists = [split_sentences(chunk.text, SENTENCE_MAX_WORDS) for chunk in chunks]
+    matrices = _sentence_vectors(chunks, sentence_lists)
+    return [
+        _snippet_around(sentences, int(np.argmax(matrix @ query_vector)))
+        for sentences, matrix in zip(sentence_lists, matrices, strict=True)
+    ]
 
-    All sentences of all texts are embedded in one batch, so this costs a
-    single model call per search.
+
+def _sentence_vectors(chunks: list[TextChunk], sentence_lists: list[list[str]]) -> list[np.ndarray]:
+    """Stored sentence vectors of each chunk, computed now where they are missing.
+
+    Vectors are missing for chunks indexed before they were stored, and
+    unusable if the sentence count no longer matches (e.g. after a change
+    to the sentence splitter). Those are embedded now, in one batch.
     """
-    sentences_per_text = [split_sentences(text, SNIPPET_SENTENCE_WORDS) for text in texts]
-    all_sentences = [sentence for sentences in sentences_per_text for sentence in sentences]
-    scores = embedding_service.embed_passages(all_sentences) @ query_vector
+    matrices: list[np.ndarray | None] = []
+    for chunk, sentences in zip(chunks, sentence_lists, strict=True):
+        stored = bytes(chunk.sentence_embeddings)
+        try:
+            matrices.append(embedding_service.matrix_from_bytes(stored, len(sentences)))
+        except EmbeddingError:
+            matrices.append(None)
 
-    snippets = []
-    start = 0
-    for sentences in sentences_per_text:
-        best = int(np.argmax(scores[start : start + len(sentences)]))
-        snippets.append(_snippet_around(sentences, best))
-        start += len(sentences)
-    return snippets
+    missing = [index for index, matrix in enumerate(matrices) if matrix is None]
+    if missing:
+        computed = embedding_service.embed_sentences([chunks[index].text for index in missing])
+        for index, matrix in zip(missing, computed, strict=True):
+            matrices[index] = matrix
+    return matrices
 
 
 def _snippet_around(sentences: list[str], index: int) -> Snippet:

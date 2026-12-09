@@ -84,3 +84,26 @@ def test_vector_from_bytes_rejects_wrong_size(settings):
 def test_vector_to_bytes_rejects_wrong_dimension(settings):
     with pytest.raises(EmbeddingError):
         embedding_service.vector_to_bytes(np.zeros(settings.EMBEDDING_DIMENSION + 1))
+
+
+def test_embed_sentences_returns_one_matrix_per_text(fake_model, settings):
+    matrices = embedding_service.embed_sentences(["Bir. Ikki gap.", "Uchinchi."])
+
+    assert [matrix.shape for matrix in matrices] == [
+        (2, settings.EMBEDDING_DIMENSION),
+        (1, settings.EMBEDDING_DIMENSION),
+    ]
+    assert fake_model.received_inputs == [
+        "passage: Bir.",
+        "passage: Ikki gap.",
+        "passage: Uchinchi.",
+    ]
+
+
+def test_matrix_bytes_round_trip_and_validation(settings):
+    matrix = np.random.default_rng(1).random((3, settings.EMBEDDING_DIMENSION), dtype=np.float32)
+    data = embedding_service.matrix_to_bytes(matrix)
+
+    np.testing.assert_array_equal(embedding_service.matrix_from_bytes(data, 3), matrix)
+    with pytest.raises(EmbeddingError, match="expected"):
+        embedding_service.matrix_from_bytes(data, 2)
