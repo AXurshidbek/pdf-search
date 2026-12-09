@@ -1,0 +1,14 @@
+# CPU-only PyTorch wheels (avoids downloading ~2.5 GB of CUDA libraries).
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+Django==5.2.20
+gunicorn==27.0.1
+whitenoise==6.12.0
+
+celery==5.7.0
+redis==8.2.0
+
+PyMuPDF==2.2
+numpy==2.5.5
+sentence-transformers==6.3.0
+torch==2.15.0+cpu
