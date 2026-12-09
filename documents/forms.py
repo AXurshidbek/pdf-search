@@ -17,7 +17,6 @@ class DocumentUploadForm(forms.Form):
 
     file = forms.FileField(
         label="PDF fayl",
-        widget=forms.ClearableFileInput(attrs={"accept": ".pdf,application/pdf"}),
         error_messages={
             "required": "Yuklash uchun PDF faylni tanlang.",
             "empty": "Tanlangan fayl boʻsh.",

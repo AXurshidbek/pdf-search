@@ -5,8 +5,15 @@
       hx-swap="outerHTML"
       hx-disabled-elt="find button"
       hx-indicator="#upload-indicator">
-  <label for="{{ upload_form.file.id_for_label }}" class="field-label">PDF fayl yuklash</label>
-  {{ upload_form.file }}
+  <span class="field-label">PDF fayl yuklash</span>
+  <div class="file-picker">
+    {# The native file input shows browser-language text, so it is hidden and a label is shown instead. #}
+    <input type="file" name="{{ upload_form.file.html_name }}" id="{{ upload_form.file.id_for_label }}"
+           accept=".pdf,application/pdf" class="visually-hidden"
+           onchange="this.form.querySelector('.file-name').textContent = this.files.length ? this.files[0].name : 'Fayl tanlanmagan'">
+    <label for="{{ upload_form.file.id_for_label }}" class="button button-secondary">Faylni tanlash</label>
+    <span class="file-name">Fayl tanlanmagan</span>
+  </div>
   <p class="field-help">Faqat matnli PDF, eng koʻpi {{ upload_form.max_size_mb }} MB.</p>
   {% for error in upload_form.file.errors %}
     <p class="alert alert-error" role="alert">{{ error }}</p>
