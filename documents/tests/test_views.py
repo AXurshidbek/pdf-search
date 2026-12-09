@@ -267,6 +267,52 @@ class TestSearchView:
 
         assert "Qidiruv modeli ishlamayapti" in response.content.decode()
 
+    def test_query_without_answer_shows_no_results_message(
+        self, client, fake_model, fake_reranker, create_document
+    ):
+        document = create_document(
+            [" ".join(["Orol dengizi qurib bormoqda va suv sathi pasaymoqda."] * 3)],
+            name="orol.pdf",
+        )
+        indexing_service.index_document(document.pk)
+
+        response = client.get(
+            reverse("documents:search"), {"q": "Futbol chempionati"}, headers=HTMX
+        )
+
+        content = response.content.decode()
+        assert "Ushbu soʻrov boʻyicha mos maʼlumot topilmadi." in content
+        assert "orol.pdf" not in content
+
+    def test_reranked_results_show_labelled_scores(
+        self, client, fake_model, fake_reranker, create_document
+    ):
+        document = create_document(
+            [" ".join(["Orol dengizi qurib bormoqda va suv sathi pasaymoqda."] * 3)],
+            name="orol.pdf",
+        )
+        indexing_service.index_document(document.pk)
+
+        response = client.get(reverse("documents:search"), {"q": "Orol dengizi"}, headers=HTMX)
+
+        content = response.content.decode()
+        assert "orol.pdf" in content
+        assert "Moslik" in content and "relevance-high" in content
+        assert "Kosinus oʻxshashlik" in content
+
+    def test_reranker_failure_shows_message(self, client, monkeypatch):
+        from documents.services import search_service
+        from documents.services.reranking_service import RerankingError
+
+        def broken_search(query):
+            raise RerankingError("model missing")
+
+        monkeypatch.setattr(search_service, "search", broken_search)
+
+        response = client.get(reverse("documents:search"), {"q": "Temur"})
+
+        assert "Qidiruv modeli ishlamayapti" in response.content.decode()
+
 
 class TestRetry:
     def test_retry_button_shown_for_failed_document(self, client, create_document):
