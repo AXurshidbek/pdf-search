@@ -7,8 +7,11 @@ from documents.services.search_service import (
     SearchError,
     SearchResult,
     Snippet,
+    best_per_group,
+    fuse_rankings,
     pick_snippets,
     rank_by_similarity,
+    top_indices,
 )
 
 
@@ -123,7 +126,7 @@ class TestSearch:
         assert results[0].similarity > results[1].similarity
         assert 0 < results[0].similarity_percent <= 100
 
-    def test_results_are_sorted_and_limited_to_ten(self, fake_model, ready_document, settings):
+    def test_results_are_limited_to_ten(self, fake_model, ready_document, settings):
         settings.SEARCH_RESULT_LIMIT = 10
         words = ["daryo", "suv", "dengiz", "koʻl", "toʻlqin", "qirgʻoq"]
         for page_number in range(1, 16):
@@ -131,9 +134,10 @@ class TestSearch:
 
         results = search_service.search("daryo suv dengiz")
 
-        scores = [result.similarity for result in results]
         assert len(results) == 10
-        assert scores == sorted(scores, reverse=True)
+        assert len({result.page_number for result in results}) == 10
+        # Pages containing all three query words come first.
+        assert all("dengiz" in result.text for result in results[:3])
 
     def test_each_page_appears_once(self, fake_model, ready_document):
         add_page(ready_document, 1, "Navoiy gʻazallari", "Navoiy dostonlari", "Navoiy hayoti")
@@ -233,3 +237,157 @@ class TestPickSnippets:
             "passage: Bobur.",
             "passage: Navoiy keldi.",
         ]
+
+
+class TestFuseRankings:
+    def test_reciprocal_rank_values(self):
+        dense = np.array([0.5, 0.9])
+        lexical = np.array([4.0, 0.0])
+
+        fused = fuse_rankings(dense, lexical, k=60)
+
+        assert fused == pytest.approx([1 / 62 + 1 / 61, 1 / 61])
+
+    def test_rows_ranked_well_by_both_lists_beat_a_single_first_place(self):
+        dense = np.array([0.90, 0.85, 0.80])
+        lexical = np.array([0.0, 3.0, 7.0])
+
+        fused = fuse_rankings(dense, lexical, k=60)
+
+        # Row 0 is 1st in dense only; rows 1 and 2 are also found by keywords.
+        assert top_indices(fused, 3) == [2, 1, 0]
+
+    def test_uses_ranks_not_raw_scores(self):
+        dense = np.array([0.9, 0.1])
+        lexical = np.array([2.0, 1.0])
+        assert np.allclose(fuse_rankings(dense, lexical), fuse_rankings(dense * 1000, lexical / 7))
+
+    def test_without_keyword_matches_dense_order_is_kept(self):
+        dense = np.array([0.2, 0.9, 0.0])
+
+        fused = fuse_rankings(dense, np.zeros(3))
+
+        assert top_indices(fused, 3) == [1, 0, 2]
+
+
+def test_best_per_group_keeps_first_entry_of_each_group():
+    ranked = [(0, 5.0), (1, 4.0), (2, 3.0), (3, 2.0)]
+    assert best_per_group(ranked, [10, 10, 11, 12], limit=2) == [(0, 5.0), (2, 3.0)]
+
+
+@pytest.mark.django_db
+class TestHybridSearch:
+    """Search without a reranker: dense + BM25 fused with RRF."""
+
+    @pytest.fixture(autouse=True)
+    def no_similarity_floor(self, settings):
+        settings.SEARCH_MIN_SIMILARITY = 0.0
+
+    def test_exact_rare_name_is_found_by_keywords(self, fake_model, ready_document, monkeypatch):
+        add_page(ready_document, 1, "Tarmoqlar tarixi haqida umumiy maʼlumot")
+        add_page(ready_document, 2, "AQShda ARPANET tarmogʻi yaratildi")
+        # Make the dense ranking prefer the wrong page: the query vector *is* page 1.
+        wrong_page_vector = embedding_service.embed_passages(["Tarmoqlar tarixi haqida"])[0]
+        monkeypatch.setattr(embedding_service, "embed_query", lambda query: wrong_page_vector)
+
+        results = search_service.search("ARPANET")
+
+        assert results[0].page_number == 2
+
+    def test_inflected_query_matches_by_stem(self, fake_model, ready_document):
+        add_page(ready_document, 1, "Samarqand qadimiy shahar")
+        add_page(ready_document, 2, "Temurning yurishlari va saltanati")
+
+        # The fake model sees "temur" and "temurning" as different words; BM25 stems match.
+        results = search_service.search("Temur saltanat")
+
+        assert results[0].page_number == 2
+
+
+@pytest.mark.django_db
+class TestRerankedSearch:
+    def test_reranker_order_decides(self, fake_model, fake_reranker, ready_document):
+        add_page(ready_document, 1, "Navoiy Hirotda tugʻildi")
+        add_page(ready_document, 2, "Temur Keshda tugʻildi")
+
+        results = search_service.search("Temur qayerda tugʻildi")
+
+        assert [result.page_number for result in results] == [2, 1]
+        assert results[0].relevance == pytest.approx(5.0)
+
+    def test_passages_below_threshold_are_hidden(self, fake_model, fake_reranker, ready_document):
+        add_page(ready_document, 1, "Fotosintez yorugʻlik energiyasi bilan boradi")
+        add_page(ready_document, 2, "Orol dengizi qurimoqda")
+
+        results = search_service.search("Fotosintez yorugʻlik")
+
+        assert [result.page_number for result in results] == [1]
+
+    def test_query_without_answer_returns_no_results(
+        self, fake_model, fake_reranker, ready_document
+    ):
+        add_page(ready_document, 1, "Navoiy Amir Temurning oʻgʻli davrida tugʻildi")
+        add_page(ready_document, 2, "Orol dengizi qurimoqda")
+
+        assert search_service.search("Futbol chempionati qayerda oʻtadi") == []
+
+    def test_threshold_is_configurable(self, fake_model, fake_reranker, ready_document, settings):
+        add_page(ready_document, 1, "Fotosintez yorugʻlik energiyasi bilan boradi")
+        settings.SEARCH_MIN_RELEVANCE = 6.0
+
+        assert search_service.search("Fotosintez yorugʻlik") == []
+
+    def test_only_top_candidates_are_reranked(
+        self, fake_model, fake_reranker, ready_document, settings
+    ):
+        settings.SEARCH_CANDIDATES = 3
+        for page_number in range(1, 8):
+            add_page(ready_document, page_number, f"Daryo suvi sahifa {page_number}")
+
+        search_service.search("Daryo suvi")
+
+        [(_, passages)] = fake_reranker.calls
+        assert len(passages) == 3
+
+    def test_results_are_limited(self, fake_model, fake_reranker, ready_document, settings):
+        settings.SEARCH_CANDIDATES = 30
+        for page_number in range(1, 16):
+            add_page(ready_document, page_number, f"Daryo suvi oqadi {page_number}")
+
+        results = search_service.search("Daryo suvi")
+
+        assert len(results) == 10
+
+    def test_multiple_documents_and_correct_pages(self, fake_model, fake_reranker, create_document):
+        temur = create_document(["x"], name="temur.pdf", status=Document.Status.READY)
+        navoiy = create_document(["y"], name="navoiy.pdf", status=Document.Status.READY)
+        add_page(temur, 3, "Temur Kesh shahrida tugʻilgan")
+        add_page(navoiy, 7, "Navoiy Hirot shahrida tugʻilgan")
+
+        results = search_service.search("Navoiy tugʻilgan shahri")
+
+        assert (results[0].document_name, results[0].page_number) == ("navoiy.pdf", 7)
+        assert results[0].document_id == navoiy.id
+
+    def test_relevance_level(self):
+        def result(relevance):
+            return SearchResult("a.pdf", 1, 1, "t", 0.9, Snippet("", "t", ""), relevance)
+
+        assert result(5.0).relevance_level == "high"
+        assert result(2.0).relevance_level == "medium"
+        assert result(0.2).relevance_level == "low"
+        assert result(None).relevance_level is None
+
+
+@pytest.mark.django_db
+def test_index_is_rebuilt_when_documents_change(fake_model, create_document):
+    first = create_document(["x"], name="a.pdf", status=Document.Status.READY)
+    add_page(first, 1, "Birinchi hujjat matni")
+    assert len(search_service.get_index().chunk_ids) == 1
+
+    second = create_document(["y"], name="b.pdf", status=Document.Status.READY)
+    add_page(second, 1, "Ikkinchi hujjat matni")
+    assert len(search_service.get_index().chunk_ids) == 2
+
+    first.delete()
+    assert len(search_service.get_index().chunk_ids) == 1

@@ -7,7 +7,8 @@ import pytest
 from django.core.files.base import ContentFile
 
 from documents.models import Document
-from documents.services import embedding_service
+from documents.services import embedding_service, reranking_service, search_service
+from documents.services.lexical_service import tokenize
 
 UZBEK_SAMPLE = "Oʻzbekiston maʼnaviyati, gʻalaba va oʻqituvchi. Ўзбекистон қўшиқлари."
 
@@ -23,6 +24,14 @@ def make_pdf(pages: list[str]) -> bytes:
     data = pdf.tobytes()
     pdf.close()
     return data
+
+
+@pytest.fixture(autouse=True)
+def fresh_search_index():
+    """Test transactions roll back, so each test must start with an empty index cache."""
+    search_service.clear_index_cache()
+    yield
+    search_service.clear_index_cache()
 
 
 @pytest.fixture(autouse=True)
@@ -74,3 +83,32 @@ def fake_model(monkeypatch, settings):
     model = FakeEmbeddingModel(settings.EMBEDDING_DIMENSION)
     monkeypatch.setattr(embedding_service, "get_model", lambda: model)
     return model
+
+
+class FakeReranker:
+    """Deterministic stand-in for the cross-encoder.
+
+    Score = 10 * (share of the query's word stems found in the passage) - 5,
+    so a passage containing at least half of the query words scores >= 0
+    (the default relevance threshold) and an unrelated passage scores -5.
+    """
+
+    def __init__(self):
+        self.calls: list[tuple[str, list[str]]] = []
+
+    def __call__(self, query: str, passages: list[str]) -> np.ndarray:
+        self.calls.append((query, list(passages)))
+        query_stems = set(tokenize(query))
+        scores = []
+        for passage in passages:
+            share = len(query_stems & set(tokenize(passage))) / max(len(query_stems), 1)
+            scores.append(10 * share - 5)
+        return np.array(scores, dtype=np.float32)
+
+
+@pytest.fixture
+def fake_reranker(monkeypatch, settings):
+    settings.RERANKER_MODEL_NAME = "fake-reranker"
+    reranker = FakeReranker()
+    monkeypatch.setattr(reranking_service, "score", reranker)
+    return reranker
