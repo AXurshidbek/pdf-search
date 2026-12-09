@@ -165,8 +165,8 @@ SEARCH_USE_BM25 = env_bool("SEARCH_USE_BM25", True)
 # This many hybrid (dense + BM25) candidates are re-scored by the reranker.
 SEARCH_CANDIDATES = env_int("SEARCH_CANDIDATES", 12)
 # Passages with a lower reranker score are not shown. Calibrated on the
-# evaluation set (evaluation/README section in README.md).
-SEARCH_MIN_RELEVANCE = float(os.environ.get("SEARCH_MIN_RELEVANCE", "0.0"))
+# evaluation set: see "Relevance threshold" in README.md.
+SEARCH_MIN_RELEVANCE = float(os.environ.get("SEARCH_MIN_RELEVANCE", "0.2"))
 
 # Cross-encoder reranker (see documents/services/reranking_service.py).
 # Set RERANKER_MODEL_NAME to an empty string to disable reranking.

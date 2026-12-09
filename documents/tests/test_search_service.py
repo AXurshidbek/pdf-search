@@ -307,10 +307,11 @@ class TestHybridSearch:
 @pytest.mark.django_db
 class TestRerankedSearch:
     def test_reranker_order_decides(self, fake_model, fake_reranker, ready_document):
-        add_page(ready_document, 1, "Navoiy Hirotda tugʻildi")
-        add_page(ready_document, 2, "Temur Keshda tugʻildi")
+        add_page(ready_document, 1, "Navoiy Temur davrida tugʻildi")
+        add_page(ready_document, 2, "Temur shahar yaqinida tugʻildi")
 
-        results = search_service.search("Temur qayerda tugʻildi")
+        # Fake reranker: page 2 has all three query stems, page 1 two of them.
+        results = search_service.search("Temur shahar tugʻildi")
 
         assert [result.page_number for result in results] == [2, 1]
         assert results[0].relevance == pytest.approx(5.0)

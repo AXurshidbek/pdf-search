@@ -9,9 +9,10 @@ answers the query. It is far too slow to run over every chunk, so it only
 re-scores the few best candidates of the hybrid (dense + BM25) ranking.
 
 Its score is a raw logit, not a probability and not a cosine similarity:
-higher means more relevant, and on the evaluation set every correct answer
-scored above 0 while every passage for a query without an answer scored
-below 0 (see README, "Relevance threshold").
+higher means more relevant. On the evaluation set the best passage for a
+query without an answer never scored above 0.01, and a correct first answer
+never scored below 0.37, so the default threshold is 0.2 (see README,
+"Relevance threshold").
 """
 
 import logging
