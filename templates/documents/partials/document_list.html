@@ -18,13 +18,14 @@
           {% if document.error_message %}
             <p class="alert alert-error">{{ document.error_message }}</p>
           {% endif %}
-          <button type="button" class="button button-danger button-small"
-                  hx-post="{% url 'documents:delete' document.pk %}"
-                  hx-target="#document-list"
-                  hx-swap="outerHTML"
-                  hx-confirm="«{{ document.original_name }}» hujjatini oʻchirishni tasdiqlaysizmi? Uning barcha indeks maʼlumotlari ham oʻchiriladi.">
-            Oʻchirish
-          </button>
+          <form action="{% url 'documents:delete' document.pk %}" method="post"
+                hx-post="{% url 'documents:delete' document.pk %}"
+                hx-target="#document-list"
+                hx-swap="outerHTML"
+                hx-confirm="«{{ document.original_name }}» hujjatini oʻchirishni tasdiqlaysizmi? Uning barcha indeks maʼlumotlari ham oʻchiriladi.">
+            {% csrf_token %}
+            <button type="submit" class="button button-danger button-small">Oʻchirish</button>
+          </form>
         </li>
       {% endfor %}
     </ul>
