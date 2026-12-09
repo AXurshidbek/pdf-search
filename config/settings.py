@@ -140,6 +140,10 @@ CELERY_TASK_IGNORE_RESULT = True
 CELERY_TASK_ALWAYS_EAGER = env_bool("CELERY_TASK_ALWAYS_EAGER", False)
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 
+# A document still pending/processing after this long is shown as stalled
+# (its worker was probably killed) and can be queued again from the UI.
+INDEXING_TIMEOUT_MINUTES = env_int("INDEXING_TIMEOUT_MINUTES", 30)
+
 # Embedding model (see documents/services/embedding_service.py)
 EMBEDDING_MODEL_NAME = os.environ.get("EMBEDDING_MODEL_NAME", "intfloat/multilingual-e5-small")
 EMBEDDING_DIMENSION = env_int("EMBEDDING_DIMENSION", 384)

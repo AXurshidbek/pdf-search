@@ -1,4 +1,8 @@
+from datetime import timedelta
+
+from django.conf import settings
 from django.db import models, transaction
+from django.utils import timezone
 
 
 class Document(models.Model):
@@ -28,9 +32,25 @@ class Document(models.Model):
     def __str__(self) -> str:
         return self.original_name
 
+    IN_PROGRESS_STATUSES = (Status.PENDING, Status.PROCESSING)
+
+    @classmethod
+    def stalled_before(cls):
+        """Documents still in progress last updated before this moment are stalled."""
+        return timezone.now() - timedelta(minutes=settings.INDEXING_TIMEOUT_MINUTES)
+
+    @property
+    def is_stalled(self) -> bool:
+        """Indexing started but never finished, e.g. because the worker was killed."""
+        return self.status in self.IN_PROGRESS_STATUSES and self.updated_at < self.stalled_before()
+
     @property
     def is_in_progress(self) -> bool:
-        return self.status in {self.Status.PENDING, self.Status.PROCESSING}
+        return self.status in self.IN_PROGRESS_STATUSES and not self.is_stalled
+
+    @property
+    def can_retry(self) -> bool:
+        return self.status == self.Status.FAILED or self.is_stalled
 
     def delete(self, *args, **kwargs):
         """Delete the database rows (pages and chunks cascade) and the stored PDF.
