@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="layout">
+  <aside class="panel documents-panel" aria-labelledby="documents-heading">
+    <h2 id="documents-heading">Hujjatlar</h2>
+    {% include "documents/partials/upload_form.html" %}
+    {% include "documents/partials/document_list.html" %}
+  </aside>
+</div>
+{% endblock %}

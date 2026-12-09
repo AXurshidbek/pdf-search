@@ -1,0 +1,21 @@
+<form id="upload-form" class="upload-form"
+      hx-post="{% url 'documents:upload' %}"
+      hx-encoding="multipart/form-data"
+      hx-target="this"
+      hx-swap="outerHTML"
+      hx-disabled-elt="find button"
+      hx-indicator="#upload-indicator">
+  <label for="{{ upload_form.file.id_for_label }}" class="field-label">PDF fayl yuklash</label>
+  {{ upload_form.file }}
+  <p class="field-help">Faqat matnli PDF, eng koʻpi {{ upload_form.max_size_mb }} MB.</p>
+  {% for error in upload_form.file.errors %}
+    <p class="alert alert-error" role="alert">{{ error }}</p>
+  {% endfor %}
+  {% if uploaded_name %}
+    <p class="alert alert-success" role="status">«{{ uploaded_name }}» yuklandi va indekslash navbatiga qoʻyildi.</p>
+  {% endif %}
+  <button type="submit" class="button">
+    Yuklash
+    <span id="upload-indicator" class="spinner htmx-indicator" aria-hidden="true"></span>
+  </button>
+</form>

@@ -1,3 +1,13 @@
+from django.urls import path
+
+from documents import views
+
 app_name = "documents"
 
-urlpatterns: list = []
+urlpatterns = [
+    path("", views.index, name="index"),
+    path("documents/", views.document_list, name="document_list"),
+    path("documents/upload/", views.upload_document, name="upload"),
+    path("documents/<int:pk>/delete/", views.delete_document, name="delete"),
+    path("documents/<int:pk>/file/", views.document_file, name="file"),
+]
