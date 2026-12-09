@@ -15,7 +15,11 @@
     <span class="dropzone-help">Bir nechta faylni birga yuklash mumkin · matnli PDF · har biri {{ max_upload_size_mb }} MB gacha</span>
     <span class="dropzone-selection" data-selected-files>Fayl tanlanmagan</span>
   </label>
-  <progress class="upload-progress" value="0" max="100" hidden></progress>
+  <div class="upload-status" role="status">
+    <span class="spinner" aria-hidden="true"></span>
+    <span>Yuklanmoqda… Katta fayllarda bu biroz vaqt olishi mumkin.</span>
+    <progress class="upload-progress" value="0" max="100"></progress>
+  </div>
   {% for name, error in upload_errors %}
     <div class="notice notice-error" role="alert">{% include "icons/alert.svg" %}<span>{% if name %}<strong>{{ name }}</strong>: {% endif %}{{ error }}</span></div>
   {% endfor %}
