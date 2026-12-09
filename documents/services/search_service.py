@@ -14,6 +14,10 @@ How a query is answered:
    compressed into a high range: on the sample corpus even unrelated queries
    ("futbol chempionati") reach about 0.82, so the floor (0.80) only removes
    clearly weak passages; it cannot prove that a result is relevant.
+7. A 150-word passage is too long to read as an answer, so for each result
+   the sentence most similar to the query is picked as a highlighted snippet
+   (its sentences are embedded with the same model). This only affects what
+   is displayed, never the ranking or the score.
 
 For the expected data size (a few thousand chunks of 384 floats, a few MB)
 this brute-force scan takes milliseconds, so no vector database is needed.
@@ -28,7 +32,7 @@ from django.conf import settings
 from documents.models import Document, TextChunk
 
 from . import embedding_service
-from .chunking_service import normalize_text
+from .chunking_service import normalize_text, split_sentences
 from .embedding_service import EmbeddingError
 
 logger = logging.getLogger(__name__)
@@ -38,6 +42,22 @@ class SearchError(Exception):
     """A search that cannot be run; the message is shown to the user."""
 
 
+# Snippet sizes, in words: longer sentences are cut into pieces of at most
+# SNIPPET_SENTENCE_WORDS, and up to SNIPPET_CONTEXT_WORDS words of the
+# neighbouring sentences are shown around the best one.
+SNIPPET_SENTENCE_WORDS = 35
+SNIPPET_CONTEXT_WORDS = 12
+
+
+@dataclass(frozen=True)
+class Snippet:
+    """The best-matching sentence of a passage with a little context around it."""
+
+    before: str
+    match: str
+    after: str
+
+
 @dataclass(frozen=True)
 class SearchResult:
     document_name: str
@@ -45,6 +65,7 @@ class SearchResult:
     page_number: int
     text: str
     similarity: float
+    snippet: Snippet
 
     @property
     def similarity_percent(self) -> float:
@@ -82,7 +103,8 @@ def search(query: str, limit: int | None = None) -> list[SearchResult]:
             (chunk_ids[index], score)
             for index, score in matches
             if score >= settings.SEARCH_MIN_SIMILARITY
-        ]
+        ],
+        query_vector,
     )
 
 
@@ -137,22 +159,62 @@ def _load_ready_vectors() -> tuple[list[int], list[int], np.ndarray]:
     return chunk_ids, page_ids, np.vstack(vectors)
 
 
-def _build_results(matches: list[tuple[int, float]]) -> list[SearchResult]:
+def _build_results(
+    matches: list[tuple[int, float]], query_vector: np.ndarray
+) -> list[SearchResult]:
     chunks = TextChunk.objects.select_related("page__document").in_bulk(
         [chunk_id for chunk_id, _ in matches]
     )
-    results = []
-    for chunk_id, score in matches:
-        chunk = chunks.get(chunk_id)
-        if chunk is None:  # its document was deleted while we were ranking
-            continue
-        results.append(
-            SearchResult(
-                document_name=chunk.page.document.original_name,
-                document_id=chunk.page.document_id,
-                page_number=chunk.page.page_number,
-                text=chunk.text,
-                similarity=score,
-            )
+    # A document may have been deleted while we were ranking.
+    found = [(chunks[chunk_id], score) for chunk_id, score in matches if chunk_id in chunks]
+    snippets = pick_snippets([chunk.text for chunk, _ in found], query_vector)
+    return [
+        SearchResult(
+            document_name=chunk.page.document.original_name,
+            document_id=chunk.page.document_id,
+            page_number=chunk.page.page_number,
+            text=chunk.text,
+            similarity=score,
+            snippet=snippet,
         )
-    return results
+        for (chunk, score), snippet in zip(found, snippets, strict=True)
+    ]
+
+
+def pick_snippets(texts: list[str], query_vector: np.ndarray) -> list[Snippet]:
+    """For each text, find the sentence most similar to the query.
+
+    All sentences of all texts are embedded in one batch, so this costs a
+    single model call per search.
+    """
+    sentences_per_text = [split_sentences(text, SNIPPET_SENTENCE_WORDS) for text in texts]
+    all_sentences = [sentence for sentences in sentences_per_text for sentence in sentences]
+    scores = embedding_service.embed_passages(all_sentences) @ query_vector
+
+    snippets = []
+    start = 0
+    for sentences in sentences_per_text:
+        best = int(np.argmax(scores[start : start + len(sentences)]))
+        snippets.append(_snippet_around(sentences, best))
+        start += len(sentences)
+    return snippets
+
+
+def _snippet_around(sentences: list[str], index: int) -> Snippet:
+    before = sentences[index - 1].split() if index > 0 else []
+    after = sentences[index + 1].split() if index + 1 < len(sentences) else []
+    return Snippet(
+        before=_tail(before, SNIPPET_CONTEXT_WORDS),
+        match=sentences[index],
+        after=_head(after, SNIPPET_CONTEXT_WORDS),
+    )
+
+
+def _tail(words: list[str], count: int) -> str:
+    text = " ".join(words[-count:])
+    return f"… {text}" if len(words) > count else text
+
+
+def _head(words: list[str], count: int) -> str:
+    text = " ".join(words[:count])
+    return f"{text} …" if len(words) > count else text

@@ -100,6 +100,11 @@ def split_into_chunks(text: str, size: int, overlap: int) -> list[str]:
     return [" ".join(words) for words in chunks]
 
 
+def split_sentences(text: str, max_words: int) -> list[str]:
+    """Split text into sentences, cutting any sentence longer than ``max_words``."""
+    return [" ".join(words) for words in _sentence_pieces(text, max_words) if words]
+
+
 def _sentence_pieces(text: str, size: int) -> list[list[str]]:
     """Split text into sentences (as word lists); longer-than-chunk sentences are cut."""
     pieces = []
