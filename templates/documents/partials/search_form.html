@@ -1,0 +1,14 @@
+<form class="search-form" role="search" action="{% url 'documents:search' %}" method="get"
+      hx-get="{% url 'documents:search' %}"
+      hx-target="#search-results"
+      hx-push-url="true"
+      hx-disabled-elt="find button"
+      hx-indicator="#search-indicator">
+  <label for="search-query" class="visually-hidden">Qidiruv soʻrovi</label>
+  <input type="search" id="search-query" name="q" class="search-input"
+         value="{{ query }}" placeholder="Masalan: Amir Temur qayerda tugʻilgan?" autocomplete="off" autofocus>
+  <button type="submit" class="button">
+    Qidirish
+    <span id="search-indicator" class="spinner htmx-indicator" aria-hidden="true"></span>
+  </button>
+</form>

@@ -144,3 +144,59 @@ def test_document_file_is_served_inline(client, create_document):
     assert response["Content-Type"] == "application/pdf"
     assert response["Content-Disposition"].startswith("inline")
     assert b"".join(response.streaming_content).startswith(b"%PDF-")
+
+
+class TestSearchView:
+    def test_htmx_request_returns_results_fragment(
+        self, client, fake_model, create_document, settings
+    ):
+        settings.SEARCH_MIN_SIMILARITY = 0.0
+        document = create_document(
+            [" ".join(["Orol dengizi qurib bormoqda va suv sathi pasaymoqda."] * 3)],
+            name="orol.pdf",
+        )
+        indexing_service.index_document(document.pk)
+
+        response = client.get(
+            reverse("documents:search"), {"q": "Orol dengizi"}, headers={"HX-Request": "true"}
+        )
+
+        content = response.content.decode()
+        assert response.status_code == 200
+        assert "<html" not in content
+        assert "orol.pdf" in content
+        assert "1-sahifa" in content
+        assert "oʻxshashlik" in content
+        assert f"/documents/{document.pk}/file/#page=1" in content
+
+    def test_normal_request_returns_full_page_with_query(self, client, fake_model):
+        response = client.get(reverse("documents:search"), {"q": "Amir Temur"})
+
+        content = response.content.decode()
+        assert "<html" in content
+        assert 'value="Amir Temur"' in content
+
+    def test_empty_query_shows_message(self, client, fake_model):
+        response = client.get(reverse("documents:search"), {"q": "  "}, headers={"HX-Request": "1"})
+
+        assert "Qidiruv soʻrovini kiriting" in response.content.decode()
+
+    def test_no_ready_documents_shows_message(self, client, fake_model, create_document):
+        create_document(["x"], status=Document.Status.PROCESSING)
+
+        response = client.get(reverse("documents:search"), {"q": "Temur"})
+
+        assert "tayyor hujjat yoʻq" in response.content.decode()
+
+    def test_model_failure_shows_message(self, client, monkeypatch):
+        from documents.services import search_service
+        from documents.services.embedding_service import EmbeddingError
+
+        def broken_search(query):
+            raise EmbeddingError("model missing")
+
+        monkeypatch.setattr(search_service, "search", broken_search)
+
+        response = client.get(reverse("documents:search"), {"q": "Temur"})
+
+        assert "Qidiruv modeli ishlamayapti" in response.content.decode()
