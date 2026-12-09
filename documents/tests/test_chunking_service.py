@@ -28,8 +28,22 @@ class TestNormalizeText:
     def test_collapses_line_breaks_and_spaces(self):
         assert normalize_text("Toshkent\n  shahri\t\n\n poytaxt") == "Toshkent shahri poytaxt"
 
-    def test_joins_words_hyphenated_at_line_end(self):
-        assert normalize_text("oʻqitu-\nvchilar") == "oʻqituvchilar"
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("bir-\nbiridan", "bir-biridan"),
+            ("1960-\nyilga", "1960-yilga"),
+            ("ijtimoiy-  \n  siyosiy", "ijtimoiy-siyosiy"),
+        ],
+    )
+    def test_hyphenated_word_split_over_lines_keeps_its_hyphen(self, raw, expected):
+        assert normalize_text(raw) == expected
+
+    def test_removes_soft_hyphens(self):
+        assert normalize_text("oʻqitu\u00advchilar") == "oʻqituvchilar"
+
+    def test_hyphen_before_space_is_kept_as_dash(self):
+        assert normalize_text("Toshkent -\n poytaxt") == "Toshkent - poytaxt"
 
     def test_keeps_real_hyphens(self):
         assert normalize_text("1-Hirot, ilmiy-tadqiqot") == "1-Hirot, ilmiy-tadqiqot"
