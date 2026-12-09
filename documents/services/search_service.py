@@ -1,0 +1,158 @@
+"""Semantic search over the chunks of ready documents.
+
+How a query is answered:
+
+1. The query is cleaned and validated.
+2. It is embedded with the "query: " prefix (embedding_service).
+3. All stored chunk vectors of *ready* documents are stacked into a matrix.
+4. Vectors are L2-normalized, so ``matrix @ query`` gives the cosine
+   similarity of every chunk in one NumPy operation.
+5. Chunks are sorted by similarity; only the best chunk of each page is kept
+   (overlapping chunks of one page would otherwise crowd the list) and the
+   top ``limit`` are returned.
+6. Passages below ``SEARCH_MIN_SIMILARITY`` are dropped. E5 similarities are
+   compressed into a high range: on the sample corpus even unrelated queries
+   ("futbol chempionati") reach about 0.82, so the floor (0.80) only removes
+   clearly weak passages; it cannot prove that a result is relevant.
+
+For the expected data size (a few thousand chunks of 384 floats, a few MB)
+this brute-force scan takes milliseconds, so no vector database is needed.
+"""
+
+import logging
+from dataclasses import dataclass
+
+import numpy as np
+from django.conf import settings
+
+from documents.models import Document, TextChunk
+
+from . import embedding_service
+from .chunking_service import normalize_text
+from .embedding_service import EmbeddingError
+
+logger = logging.getLogger(__name__)
+
+
+class SearchError(Exception):
+    """A search that cannot be run; the message is shown to the user."""
+
+
+@dataclass(frozen=True)
+class SearchResult:
+    document_name: str
+    document_id: int
+    page_number: int
+    text: str
+    similarity: float
+
+    @property
+    def similarity_percent(self) -> float:
+        """Cosine similarity shown as a percentage (negative values shown as 0)."""
+        return round(max(self.similarity, 0.0) * 100, 1)
+
+
+def clean_query(query: str) -> str:
+    """Normalize whitespace/Unicode and reject queries too short to search for."""
+    query = normalize_text(query or "")
+    if not query:
+        raise SearchError("Qidiruv soʻrovini kiriting.")
+    if len(query) < settings.SEARCH_MIN_QUERY_LENGTH:
+        raise SearchError(
+            f"Soʻrov juda qisqa: kamida {settings.SEARCH_MIN_QUERY_LENGTH} ta belgi kiriting."
+        )
+    return query
+
+
+def search(query: str, limit: int | None = None) -> list[SearchResult]:
+    """Return up to ``limit`` passages most similar to ``query``, best first."""
+    query = clean_query(query)
+    limit = limit or settings.SEARCH_RESULT_LIMIT
+
+    chunk_ids, page_ids, matrix = _load_ready_vectors()
+    if not chunk_ids:
+        raise SearchError(
+            "Qidirish uchun tayyor hujjat yoʻq. PDF yuklang yoki indekslash tugashini kuting."
+        )
+
+    query_vector = embedding_service.embed_query(query)
+    matches = rank_by_similarity(matrix, query_vector, page_ids, limit)
+    return _build_results(
+        [
+            (chunk_ids[index], score)
+            for index, score in matches
+            if score >= settings.SEARCH_MIN_SIMILARITY
+        ]
+    )
+
+
+def rank_by_similarity(
+    matrix: np.ndarray, query_vector: np.ndarray, group_ids: list[int], limit: int
+) -> list[tuple[int, float]]:
+    """Rank rows of ``matrix`` by cosine similarity to ``query_vector``.
+
+    Both sides must be L2-normalized; then the dot product *is* the cosine
+    similarity. Only the best row of each group (page) is kept.
+    Returns ``(row_index, similarity)`` pairs, highest similarity first.
+    """
+    scores = matrix @ query_vector
+    order = np.argsort(-scores, kind="stable")
+
+    matches: list[tuple[int, float]] = []
+    seen_groups: set[int] = set()
+    for index in order:
+        if group_ids[index] in seen_groups:
+            continue
+        seen_groups.add(group_ids[index])
+        matches.append((int(index), float(scores[index])))
+        if len(matches) == limit:
+            break
+    return matches
+
+
+def _load_ready_vectors() -> tuple[list[int], list[int], np.ndarray]:
+    """Load the embeddings of every chunk that belongs to a ready document.
+
+    Chunks whose stored vector has the wrong size (for example, indexed with
+    a different model) are skipped and logged instead of breaking the search.
+    """
+    rows = TextChunk.objects.filter(page__document__status=Document.Status.READY).values_list(
+        "id", "page_id", "embedding"
+    )
+
+    chunk_ids: list[int] = []
+    page_ids: list[int] = []
+    vectors: list[np.ndarray] = []
+    for chunk_id, page_id, data in rows.iterator():
+        try:
+            vectors.append(embedding_service.vector_from_bytes(bytes(data)))
+        except EmbeddingError as exc:
+            logger.warning("Skipping chunk %s with an invalid embedding: %s", chunk_id, exc)
+            continue
+        chunk_ids.append(chunk_id)
+        page_ids.append(page_id)
+
+    if not vectors:
+        return [], [], np.empty((0, settings.EMBEDDING_DIMENSION), dtype=np.float32)
+    return chunk_ids, page_ids, np.vstack(vectors)
+
+
+def _build_results(matches: list[tuple[int, float]]) -> list[SearchResult]:
+    chunks = TextChunk.objects.select_related("page__document").in_bulk(
+        [chunk_id for chunk_id, _ in matches]
+    )
+    results = []
+    for chunk_id, score in matches:
+        chunk = chunks.get(chunk_id)
+        if chunk is None:  # its document was deleted while we were ranking
+            continue
+        results.append(
+            SearchResult(
+                document_name=chunk.page.document.original_name,
+                document_id=chunk.page.document_id,
+                page_number=chunk.page.page_number,
+                text=chunk.text,
+                similarity=score,
+            )
+        )
+    return results
