@@ -12,6 +12,25 @@ from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+def load_env_file(path: Path) -> None:
+    """Read KEY=VALUE lines from a local .env file into os.environ.
+
+    Variables that are already set (for example by Docker Compose) win, so
+    the file only fills gaps when running `manage.py` directly.
+    """
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
+
+load_env_file(BASE_DIR / ".env")
+
+
 def env_bool(name: str, default: bool) -> bool:
     value = os.environ.get(name)
     if value is None:
@@ -98,10 +117,13 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
-# In production WhiteNoise serves the output of `collectstatic` (run in the
-# Docker build). In development it reads the static directories directly.
+# WhiteNoise serves static files in every mode. With USE_FINDERS it also
+# finds files in the source directories, so the app works (including htmx,
+# which the upload form needs) even when `collectstatic` has not been run,
+# e.g. `manage.py runserver` with DEBUG off. In Docker the files collected at
+# build time are used.
+WHITENOISE_USE_FINDERS = True
 WHITENOISE_AUTOREFRESH = DEBUG
-WHITENOISE_USE_FINDERS = DEBUG
 
 MEDIA_ROOT = DATA_DIR / "media"
 MEDIA_URL = "media/"
@@ -113,7 +135,14 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 # Celery
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0")
 CELERY_TASK_IGNORE_RESULT = True
+# Local development without Redis: run tasks inside the request instead of
+# queueing them. Uploads then wait for indexing, so keep this off in Docker.
+CELERY_TASK_ALWAYS_EAGER = env_bool("CELERY_TASK_ALWAYS_EAGER", False)
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+
+# A document still pending/processing after this long is shown as stalled
+# (its worker was probably killed) and can be queued again from the UI.
+INDEXING_TIMEOUT_MINUTES = env_int("INDEXING_TIMEOUT_MINUTES", 30)
 
 # Embedding model (see documents/services/embedding_service.py)
 EMBEDDING_MODEL_NAME = os.environ.get("EMBEDDING_MODEL_NAME", "intfloat/multilingual-e5-small")

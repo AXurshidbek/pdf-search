@@ -16,6 +16,7 @@ import logging
 from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from kombu.exceptions import OperationalError
 
@@ -86,6 +87,30 @@ def queue_indexing(document_id: int) -> None:
     except OperationalError:
         logger.exception("Could not queue indexing for document %s", document_id)
         _mark_failed(document_id, QUEUE_UNAVAILABLE_MESSAGE)
+
+
+def retry_indexing(document_id: int) -> bool:
+    """Queue a failed or stalled document for indexing again.
+
+    The status check and the reset are one UPDATE, so a document that is
+    being indexed normally right now can never be reset. Returns False if the
+    document cannot be retried.
+    """
+    retryable = Q(status=Document.Status.FAILED) | Q(
+        status__in=Document.IN_PROGRESS_STATUSES, updated_at__lt=Document.stalled_before()
+    )
+    with transaction.atomic():
+        reset = Document.objects.filter(retryable, pk=document_id).update(
+            status=Document.Status.PENDING, error_message="", updated_at=timezone.now()
+        )
+        if not reset:
+            return False
+        # Indexing writes pages in one transaction, so none should exist;
+        # removing them keeps a retry safe even if that ever changes.
+        DocumentPage.objects.filter(document_id=document_id).delete()
+        transaction.on_commit(lambda: queue_indexing(document_id))
+    logger.info("Document %s queued for indexing again", document_id)
+    return True
 
 
 def index_document(document_id: int) -> None:

@@ -18,9 +18,12 @@ def queued(monkeypatch):
     return document_ids
 
 
-def upload(client, name: str, content: bytes):
+HTMX = {"HX-Request": "true"}
+
+
+def upload(client, name: str, content: bytes, headers=HTMX):
     file = SimpleUploadedFile(name, content, content_type="application/pdf")
-    return client.post(reverse("documents:upload"), {"file": file})
+    return client.post(reverse("documents:upload"), {"file": file}, headers=headers)
 
 
 def test_index_page_renders_in_uzbek(client):
@@ -90,6 +93,60 @@ class TestUpload:
     def test_get_is_not_allowed(self, client):
         assert client.get(reverse("documents:upload")).status_code == 405
 
+    def test_several_files_are_handled_independently(self, client, queued):
+        files = [
+            SimpleUploadedFile("tarix.pdf", make_pdf(["Tarix"]), "application/pdf"),
+            SimpleUploadedFile("eslatma.txt", b"oddiy matn", "text/plain"),
+            SimpleUploadedFile("biologiya.pdf", make_pdf(["Biologiya"]), "application/pdf"),
+        ]
+
+        response = client.post(reverse("documents:upload"), {"file": files}, headers=HTMX)
+
+        content = response.content.decode()
+        names = sorted(Document.objects.values_list("original_name", flat=True))
+        assert names == ["biologiya.pdf", "tarix.pdf"]
+        assert "«tarix.pdf» yuklandi" in content
+        assert "«biologiya.pdf» yuklandi" in content
+        assert "«eslatma.txt»: Faqat .pdf" in content
+
+    def test_same_file_twice_in_one_request_is_saved_once(self, client, queued):
+        data = make_pdf([UZBEK_SAMPLE])
+        files = [
+            SimpleUploadedFile("a.pdf", data, "application/pdf"),
+            SimpleUploadedFile("b.pdf", data, "application/pdf"),
+        ]
+
+        response = client.post(reverse("documents:upload"), {"file": files}, headers=HTMX)
+
+        assert Document.objects.count() == 1
+        assert "«b.pdf»: Bu fayl allaqachon yuklangan" in response.content.decode()
+
+    def test_upload_works_without_javascript(self, client, queued):
+        """Without htmx the form is a normal POST and the full page is returned."""
+        response = upload(client, "oddiy.pdf", make_pdf(["Matn"]), headers={})
+
+        content = response.content.decode()
+        assert response.status_code == 200
+        assert "<html" in content
+        assert "«oddiy.pdf» yuklandi" in content
+        assert Document.objects.filter(original_name="oddiy.pdf").exists()
+
+    def test_upload_form_posts_without_htmx(self, client):
+        content = client.get(reverse("documents:index")).content.decode()
+
+        assert 'action="/documents/upload/" method="post"' in content
+        assert 'enctype="multipart/form-data"' in content
+        assert "csrfmiddlewaretoken" in content
+
+    def test_upload_requires_csrf_token(self, queued):
+        from django.test import Client
+
+        strict_client = Client(enforce_csrf_checks=True)
+        response = upload(strict_client, "a.pdf", make_pdf(["Matn"]))
+
+        assert response.status_code == 403
+        assert not Document.objects.exists()
+
 
 class TestDocumentList:
     def test_shows_status_and_error(self, client, create_document):
@@ -118,12 +175,21 @@ class TestDelete:
         document = create_document(["x"], name="eski.pdf")
         DocumentPage.objects.create(document=document, page_number=1, text="x")
 
-        response = client.post(reverse("documents:delete", args=[document.pk]))
+        response = client.post(reverse("documents:delete", args=[document.pk]), headers=HTMX)
 
         assert response.status_code == 200
         assert not Document.objects.exists()
         assert not DocumentPage.objects.exists()
         assert "eski.pdf" not in response.content.decode()
+
+    def test_delete_without_javascript_redirects_to_index(self, client, create_document):
+        document = create_document(["x"])
+
+        response = client.post(reverse("documents:delete", args=[document.pk]))
+
+        assert response.status_code == 302
+        assert response["Location"] == reverse("documents:index")
+        assert not Document.objects.exists()
 
     def test_delete_requires_post(self, client, create_document):
         document = create_document(["x"])
@@ -200,3 +266,42 @@ class TestSearchView:
         response = client.get(reverse("documents:search"), {"q": "Temur"})
 
         assert "Qidiruv modeli ishlamayapti" in response.content.decode()
+
+
+class TestRetry:
+    def test_retry_button_shown_for_failed_document(self, client, create_document):
+        create_document(["x"], status=Document.Status.FAILED, error_message="Xato")
+
+        content = client.get(reverse("documents:document_list")).content.decode()
+
+        assert "Qayta indekslash" in content
+
+    def test_retry_requeues_failed_document(self, client, create_document, queued):
+        document = create_document(["x"], status=Document.Status.FAILED, error_message="Xato")
+
+        response = client.post(reverse("documents:retry", args=[document.pk]), headers=HTMX)
+
+        document.refresh_from_db()
+        assert response.status_code == 200
+        assert document.status == Document.Status.PENDING
+        assert document.error_message == ""
+
+    def test_retry_ignored_for_ready_document(self, client, create_document, queued):
+        document = create_document(["x"], status=Document.Status.READY)
+
+        client.post(reverse("documents:retry", args=[document.pk]), headers=HTMX)
+
+        document.refresh_from_db()
+        assert document.status == Document.Status.READY
+        assert "Qayta indekslash" not in client.get(reverse("documents:index")).content.decode()
+
+
+def test_stalled_document_stops_polling_and_explains(client, create_document):
+    document = create_document(["x"], status=Document.Status.PROCESSING)
+    Document.objects.filter(pk=document.pk).update(updated_at=Document.stalled_before())
+
+    content = client.get(reverse("documents:document_list")).content.decode()
+
+    assert "hx-trigger" not in content
+    assert "toʻxtab qolgan" in content
+    assert "Qayta indekslash" in content

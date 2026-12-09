@@ -6,8 +6,9 @@ into the page; search returns a fragment for HTMX and a full page otherwise.
 
 import logging
 
+from django.conf import settings
 from django.http import FileResponse, HttpRequest, HttpResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
 from documents.forms import DUPLICATE_MESSAGE, DocumentUploadForm
@@ -20,11 +21,7 @@ logger = logging.getLogger(__name__)
 
 @require_GET
 def index(request: HttpRequest) -> HttpResponse:
-    return render(
-        request,
-        "documents/index.html",
-        {"upload_form": DocumentUploadForm(), **_document_list_context()},
-    )
+    return render(request, "documents/index.html", _page_context())
 
 
 @require_GET
@@ -33,25 +30,32 @@ def document_list(request: HttpRequest) -> HttpResponse:
 
 
 @require_POST
-def upload_document(request: HttpRequest) -> HttpResponse:
-    form = DocumentUploadForm(request.POST, request.FILES)
-    uploaded_name = None
-    if form.is_valid():
+def upload_documents(request: HttpRequest) -> HttpResponse:
+    """Validate and save every selected PDF; each file succeeds or fails on its own."""
+    files = request.FILES.getlist("file")
+    uploaded: list[str] = []
+    errors: list[tuple[str, str]] = []
+    if not files:
+        errors.append(("", "Yuklash uchun kamida bitta PDF faylni tanlang."))
+
+    for uploaded_file in files:
+        form = DocumentUploadForm(files={"file": uploaded_file})
+        if not form.is_valid():
+            errors.append((uploaded_file.name, form.errors["file"][0]))
+            continue
         try:
             document = indexing_service.create_document(
-                form.cleaned_data["file"], form.pdf_bytes, form.page_count
+                uploaded_file, form.pdf_bytes, form.page_count
             )
         except indexing_service.DuplicateDocumentError:
-            form.add_error("file", DUPLICATE_MESSAGE)
-        else:
-            uploaded_name = document.original_name
-            form = DocumentUploadForm()
+            errors.append((uploaded_file.name, DUPLICATE_MESSAGE))
+            continue
+        uploaded.append(document.original_name)
 
-    return render(
-        request,
-        "documents/partials/upload_response.html",
-        {"upload_form": form, "uploaded_name": uploaded_name, **_document_list_context()},
-    )
+    context = _page_context(uploaded_names=uploaded, upload_errors=errors)
+    if request.headers.get("HX-Request"):
+        return render(request, "documents/partials/upload_response.html", context)
+    return render(request, "documents/index.html", context)
 
 
 @require_POST
@@ -59,7 +63,19 @@ def delete_document(request: HttpRequest, pk: int) -> HttpResponse:
     document = get_object_or_404(Document, pk=pk)
     logger.info("Deleting document %s (%s)", document.pk, document.original_name)
     document.delete()
-    return render(request, "documents/partials/document_list.html", _document_list_context())
+    if request.headers.get("HX-Request"):
+        return render(request, "documents/partials/document_list.html", _document_list_context())
+    return redirect("documents:index")
+
+
+@require_POST
+def retry_document(request: HttpRequest, pk: int) -> HttpResponse:
+    document = get_object_or_404(Document, pk=pk)
+    if not indexing_service.retry_indexing(document.pk):
+        logger.info("Document %s is not failed or stalled; retry ignored", document.pk)
+    if request.headers.get("HX-Request"):
+        return render(request, "documents/partials/document_list.html", _document_list_context())
+    return redirect("documents:index")
 
 
 @require_GET
@@ -92,13 +108,22 @@ def search(request: HttpRequest) -> HttpResponse:
 
     if request.headers.get("HX-Request"):
         return render(request, "documents/partials/search_results.html", context)
-    context.update(upload_form=DocumentUploadForm(), **_document_list_context())
-    return render(request, "documents/index.html", context)
+    return render(request, "documents/index.html", _page_context(**context))
+
+
+def _page_context(**extra) -> dict:
+    """Everything the full page needs: upload settings and the document list."""
+    return {
+        "max_upload_size_mb": settings.MAX_UPLOAD_SIZE_MB,
+        **_document_list_context(),
+        **extra,
+    }
 
 
 def _document_list_context() -> dict:
     documents = list(Document.objects.all())
     return {
         "documents": documents,
+        "ready_count": sum(document.status == Document.Status.READY for document in documents),
         "has_documents_in_progress": any(document.is_in_progress for document in documents),
     }

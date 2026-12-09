@@ -7,12 +7,16 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
+  <script src="{% static 'js/app.js' %}" defer></script>
 </head>
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   <header class="site-header">
-    <div class="container">
-      <h1 class="site-title">Hujjatlarda semantik qidiruv</h1>
-      <p class="site-subtitle">PDF hujjatlarni yuklang va ular ichidan maʼnosi boʻyicha qidiring — soʻzlar aynan mos kelmasa ham.</p>
+    <div class="container header-inner">
+      <span class="brand-mark">{% include "icons/logo.svg" %}</span>
+      <div>
+        <h1 class="site-title">Hujjatlarda semantik qidiruv</h1>
+        <p class="site-subtitle">PDF hujjatlarni yuklang va ular ichidan maʼnosi boʻyicha qidiring — soʻzlar aynan mos kelmasa ham.</p>
+      </div>
     </div>
   </header>
   <main class="container">

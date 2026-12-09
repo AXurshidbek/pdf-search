@@ -2,6 +2,10 @@
 DJANGO_SETTINGS_MODULE = "config.test_settings"
 python_files = ["test_*.py"]
 addopts = "-ra"
+filterwarnings = [
+    # STATIC_ROOT only exists after `collectstatic` (done in the Docker build).
+    "ignore:No directory at:UserWarning",
+]
 markers = [
     "integration: tests that load the real embedding model (skipped when it is not available)",
 ]

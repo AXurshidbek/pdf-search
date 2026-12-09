@@ -1,28 +1,26 @@
+{# A normal multipart POST form; htmx upgrades it to an in-page request when available. #}
 <form id="upload-form" class="upload-form"
+      action="{% url 'documents:upload' %}" method="post" enctype="multipart/form-data"
       hx-post="{% url 'documents:upload' %}"
       hx-encoding="multipart/form-data"
       hx-target="this"
       hx-swap="outerHTML"
-      hx-disabled-elt="find button"
-      hx-indicator="#upload-indicator">
-  <span class="field-label">PDF fayl yuklash</span>
-  <div class="file-picker">
-    {# The native file input shows browser-language text, so it is hidden and a label is shown instead. #}
-    <input type="file" name="{{ upload_form.file.html_name }}" id="{{ upload_form.file.id_for_label }}"
-           accept=".pdf,application/pdf" class="visually-hidden"
-           onchange="this.form.querySelector('.file-name').textContent = this.files.length ? this.files[0].name : 'Fayl tanlanmagan'">
-    <label for="{{ upload_form.file.id_for_label }}" class="button button-secondary">Faylni tanlash</label>
-    <span class="file-name">Fayl tanlanmagan</span>
-  </div>
-  <p class="field-help">Faqat matnli PDF, eng koʻpi {{ upload_form.max_size_mb }} MB.</p>
-  {% for error in upload_form.file.errors %}
-    <p class="alert alert-error" role="alert">{{ error }}</p>
+      hx-disabled-elt="find button">
+  {% csrf_token %}
+  {# The native file input shows browser-language text, so it is hidden and the drop zone label is used instead. #}
+  <input type="file" name="file" id="upload-file" multiple accept=".pdf,application/pdf" class="visually-hidden">
+  <label for="upload-file" class="dropzone" data-dropzone>
+    {% include "icons/upload.svg" %}
+    <span class="dropzone-title">PDF fayllarni shu yerga tashlang yoki <u>tanlang</u></span>
+    <span class="dropzone-help">Bir nechta faylni birga yuklash mumkin · matnli PDF · har biri {{ max_upload_size_mb }} MB gacha</span>
+    <span class="dropzone-selection" data-selected-files>Fayl tanlanmagan</span>
+  </label>
+  <progress class="upload-progress" value="0" max="100" hidden></progress>
+  {% for name, error in upload_errors %}
+    <div class="notice notice-error" role="alert">{% include "icons/alert.svg" %}<span>{% if name %}<strong>{{ name }}</strong>: {% endif %}{{ error }}</span></div>
   {% endfor %}
-  {% if uploaded_name %}
-    <p class="alert alert-success" role="status">«{{ uploaded_name }}» yuklandi va indekslash navbatiga qoʻyildi.</p>
-  {% endif %}
-  <button type="submit" class="button">
-    Yuklash
-    <span id="upload-indicator" class="spinner htmx-indicator" aria-hidden="true"></span>
-  </button>
+  {% for name in uploaded_names %}
+    <div class="notice notice-success" role="status">{% include "icons/check.svg" %}<span><strong>{{ name }}</strong> yuklandi va indekslash navbatiga qoʻyildi.</span></div>
+  {% endfor %}
+  <button type="submit" class="button button-primary button-block">{% include "icons/upload.svg" %} Yuklash</button>
 </form>

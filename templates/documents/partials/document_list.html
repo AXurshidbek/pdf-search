@@ -2,33 +2,53 @@
      {% if oob %}hx-swap-oob="true"{% endif %}
      {% if has_documents_in_progress %}hx-get="{% url 'documents:document_list' %}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
   {% if documents %}
+    <p class="list-summary">{{ documents|length }} ta hujjat · {{ ready_count }} tasi qidiruvga tayyor</p>
     <ul class="document-list">
       {% for document in documents %}
         <li class="document-item">
-          <div class="document-main">
-            <a class="document-name" href="{% url 'documents:file' document.pk %}" target="_blank" rel="noopener">{{ document.original_name }}</a>
-            <span class="badge badge-{{ document.status }}">
-              {% if document.is_in_progress %}<span class="spinner" aria-hidden="true"></span>{% endif %}
-              {{ document.get_status_display }}
-            </span>
+          <div class="document-row">
+            <span class="document-icon">{% include "icons/file.svg" %}</span>
+            <div class="document-info">
+              <a class="document-name" href="{% url 'documents:file' document.pk %}" target="_blank" rel="noopener">{{ document.original_name }}</a>
+              <span class="document-meta">{% if document.page_count %}{{ document.page_count }} sahifa · {% endif %}{{ document.created_at|date:"d.m.Y H:i" }}</span>
+            </div>
+            {% include "documents/partials/status_badge.html" %}
           </div>
-          <div class="document-meta">
-            {% if document.page_count %}{{ document.page_count }} sahifa · {% endif %}{{ document.created_at|date:"d.m.Y H:i" }}
-          </div>
+
           {% if document.error_message %}
-            <p class="alert alert-error">{{ document.error_message }}</p>
+            <div class="notice notice-error">{% include "icons/alert.svg" %}<span>{{ document.error_message }}</span></div>
+          {% elif document.is_stalled %}
+            <div class="notice notice-error">{% include "icons/alert.svg" %}<span>Indekslash uzoq vaqtdan beri tugamadi — jarayon toʻxtab qolgan boʻlishi mumkin. Qayta indekslab koʻring.</span></div>
           {% endif %}
-          <button type="button" class="button button-danger button-small"
-                  hx-post="{% url 'documents:delete' document.pk %}"
-                  hx-target="#document-list"
-                  hx-swap="outerHTML"
-                  hx-confirm="«{{ document.original_name }}» hujjatini oʻchirishni tasdiqlaysizmi? Uning barcha indeks maʼlumotlari ham oʻchiriladi.">
-            Oʻchirish
-          </button>
+
+          <div class="document-actions">
+            {% if document.can_retry %}
+              <form action="{% url 'documents:retry' document.pk %}" method="post"
+                    hx-post="{% url 'documents:retry' document.pk %}" hx-target="#document-list" hx-swap="outerHTML">
+                {% csrf_token %}
+                <button type="submit" class="button button-ghost button-small">{% include "icons/refresh.svg" %} Qayta indekslash</button>
+              </form>
+            {% endif %}
+            <details class="confirm">
+              <summary class="button button-ghost button-small button-danger">{% include "icons/trash.svg" %} Oʻchirish</summary>
+              <div class="confirm-panel">
+                <p>Hujjat va uning barcha indeks maʼlumotlari oʻchiriladi.</p>
+                <form action="{% url 'documents:delete' document.pk %}" method="post"
+                      hx-post="{% url 'documents:delete' document.pk %}" hx-target="#document-list" hx-swap="outerHTML">
+                  {% csrf_token %}
+                  <button type="submit" class="button button-danger-solid button-small">Ha, oʻchirish</button>
+                  <button type="button" class="button button-ghost button-small" data-close-details>Bekor qilish</button>
+                </form>
+              </div>
+            </details>
+          </div>
         </li>
       {% endfor %}
     </ul>
   {% else %}
-    <p class="empty-state">Hali hech qanday hujjat yuklanmagan. Boshlash uchun yuqoridan PDF fayl tanlang.</p>
+    <div class="empty-state empty-state-small">
+      {% include "icons/file.svg" %}
+      <p>Hali hujjat yuklanmagan. Yuqoridagi maydonga PDF fayllarni tashlang.</p>
+    </div>
   {% endif %}
 </div>

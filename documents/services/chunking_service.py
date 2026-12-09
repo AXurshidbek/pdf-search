@@ -27,7 +27,10 @@ MIN_CHUNK_WORDS = 5
 _APOSTROPHE_VARIANTS = str.maketrans(dict.fromkeys("ʻʼ‘’`´ʹ′", "'"))
 
 _SOFT_HYPHEN = "­"
-_LINE_END_HYPHENATION = re.compile(r"(?<=[a-zа-яё])-\n(?=[a-zа-яё])")
+# A hyphen at the end of a line followed by a word ("bir-\nbiridan",
+# "1960-\nyilga"). In Uzbek these are almost always real hyphens, so only the
+# line break is removed. (Typesetting hyphenation uses the soft hyphen.)
+_LINE_END_HYPHEN = re.compile(r"(?<=\w)-\s*\n\s*(?=\w)")
 _CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 _WHITESPACE = re.compile(r"\s+")
 _SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
@@ -44,12 +47,14 @@ def normalize_text(text: str) -> str:
     """Clean text extracted from a PDF without changing its letters.
 
     - Unicode NFC, so composed and decomposed letters compare equal.
-    - Words split by a line-end hyphen ("oʻqitu-\\nvchi") are joined again.
+    - Soft hyphens (invisible typesetting hyphenation marks) are removed.
+    - A hyphenated word broken over two lines ("bir-\\nbiridan") is rejoined
+      with its hyphen, since Uzbek uses real hyphens in dates and paired words.
     - PDF line breaks are layout, not meaning: all whitespace becomes a space.
     """
     text = unicodedata.normalize("NFC", text)
     text = text.replace(_SOFT_HYPHEN, "")
-    text = _LINE_END_HYPHENATION.sub("", text)
+    text = _LINE_END_HYPHEN.sub("-", text)
     text = _CONTROL_CHARACTERS.sub(" ", text)
     return _WHITESPACE.sub(" ", text).strip()
 
