@@ -3,6 +3,8 @@ import pytest
 from documents.services.chunking_service import (
     MIN_CHUNK_WORDS,
     chunk_pages,
+    clean_page_text,
+    find_repeated_lines,
     normalize_text,
     split_into_chunks,
     split_sentences,
@@ -133,3 +135,29 @@ def test_split_sentences_cuts_long_sentences():
     assert sentences[0] == "Birinchi gap."
     assert sentences[-1] == "Oxirgi gap!"
     assert [len(sentence.split()) for sentence in sentences[1:-1]] == [20, 20, 10]
+
+
+class TestNoiseRemoval:
+    def test_removes_urls_and_citation_markers(self):
+        text = (
+            "Orol dengizi quriy boshladi[4][12]. Manba (https://kun.uz/uz/\n15165753) "
+            "va www.example.uz sahifasi."
+        )
+        assert clean_page_text(text, set()) == "Orol dengizi quriy boshladi. Manba va sahifasi."
+
+    def test_keeps_bracketed_words(self):
+        assert clean_page_text("Navoiy [shoir] edi.", set()) == "Navoiy [shoir] edi."
+
+    def test_repeated_header_and_footer_are_removed(self):
+        bodies = ["Dengiz sathi pasaydi.", "Suv shoʻrlandi.", "Baliqchilik toʻxtadi.", "Qumlar."]
+        pages = [
+            PageText(n, f"Orol dengizi — Vikipediya\n{body}\n{n} / 4")
+            for n, body in enumerate(bodies, start=1)
+        ]
+        repeated = find_repeated_lines(pages)
+
+        assert [clean_page_text(page.text, repeated) for page in pages] == bodies
+
+    def test_short_documents_keep_all_lines(self):
+        pages = [PageText(n, "Sarlavha\nMatn.") for n in (1, 2)]
+        assert find_repeated_lines(pages) == set()
