@@ -1,7 +1,7 @@
 """HTTP layer. Views only parse input, call a service and render a template.
 
-Endpoints other than ``index`` return HTML fragments for HTMX to swap into
-the page.
+The upload, list and delete endpoints return HTML fragments that HTMX swaps
+into the page; search returns a fragment for HTMX and a full page otherwise.
 """
 
 import logging
