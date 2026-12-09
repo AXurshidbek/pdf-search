@@ -2,20 +2,24 @@
 
 {% block content %}
 <div class="layout">
-  <section class="panel search-panel" aria-labelledby="search-heading">
-    <h2 id="search-heading">Qidiruv</h2>
+  <section class="card search-card" aria-labelledby="search-heading">
+    <h2 id="search-heading" class="card-title">Qidiruv</h2>
     {% include "documents/partials/search_form.html" %}
-    <div id="search-results" aria-live="polite">
+    <div id="search-results" class="search-results" aria-live="polite">
       {% if searched %}
         {% include "documents/partials/search_results.html" %}
       {% else %}
-      <p class="hint">Soʻz, ibora yoki toʻliq gap yozing — masalan, «Orol dengizining qurishi sabablari». Eng mos 10 ta parcha hujjat nomi, sahifa raqami va oʻxshashlik darajasi bilan koʻrsatiladi.</p>
+        <div class="empty-state">
+          {% include "icons/search.svg" %}
+          <p class="empty-title">Hujjatlardan maʼno boʻyicha qidiring</p>
+          <p>Soʻz, ibora yoki toʻliq savol yozing. Eng mos 10 ta parcha hujjat nomi, sahifa raqami va oʻxshashlik darajasi bilan koʻrsatiladi.</p>
+        </div>
       {% endif %}
     </div>
   </section>
 
-  <aside class="panel documents-panel" aria-labelledby="documents-heading">
-    <h2 id="documents-heading">Hujjatlar</h2>
+  <aside class="card documents-card" aria-labelledby="documents-heading">
+    <h2 id="documents-heading" class="card-title">Hujjatlar</h2>
     {% include "documents/partials/upload_form.html" %}
     {% include "documents/partials/document_list.html" %}
   </aside>

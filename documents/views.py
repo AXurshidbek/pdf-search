@@ -124,5 +124,6 @@ def _document_list_context() -> dict:
     documents = list(Document.objects.all())
     return {
         "documents": documents,
+        "ready_count": sum(document.status == Document.Status.READY for document in documents),
         "has_documents_in_progress": any(document.is_in_progress for document in documents),
     }

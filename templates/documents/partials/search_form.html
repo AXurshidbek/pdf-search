@@ -1,14 +1,19 @@
-<form class="search-form" role="search" action="{% url 'documents:search' %}" method="get"
+<form id="search-form" class="search-form" role="search"
+      action="{% url 'documents:search' %}" method="get"
       hx-get="{% url 'documents:search' %}"
       hx-target="#search-results"
       hx-push-url="true"
       hx-disabled-elt="find button"
-      hx-indicator="#search-indicator">
+      hx-indicator="#search-loading">
   <label for="search-query" class="visually-hidden">Qidiruv soʻrovi</label>
-  <input type="search" id="search-query" name="q" class="search-input"
-         value="{{ query }}" placeholder="Masalan: Amir Temur qayerda tugʻilgan?" autocomplete="off" autofocus>
-  <button type="submit" class="button">
-    Qidirish
-    <span id="search-indicator" class="spinner htmx-indicator" aria-hidden="true"></span>
-  </button>
+  <div class="search-field">
+    {% include "icons/search.svg" %}
+    <input type="search" id="search-query" name="q" class="search-input"
+           value="{{ query }}" placeholder="Masalan: Amir Temur qayerda tugʻilgan?"
+           autocomplete="off" {% if not query %}autofocus{% endif %}>
+  </div>
+  <button type="submit" class="button button-primary">Qidirish</button>
 </form>
+<p id="search-loading" class="loading htmx-indicator" role="status">
+  <span class="spinner" aria-hidden="true"></span> Qidirilmoqda…
+</p>
