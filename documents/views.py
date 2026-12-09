@@ -12,7 +12,8 @@ from django.views.decorators.http import require_GET, require_POST
 
 from documents.forms import DUPLICATE_MESSAGE, DocumentUploadForm
 from documents.models import Document
-from documents.services import indexing_service
+from documents.services import indexing_service, search_service
+from documents.services.embedding_service import EmbeddingError
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,29 @@ def document_file(request: HttpRequest, pk: int) -> FileResponse:
         content_type="application/pdf",
         filename=document.original_name,
     )
+
+
+@require_GET
+def search(request: HttpRequest) -> HttpResponse:
+    """Return the results fragment for HTMX, or the full page for a normal visit.
+
+    The full-page variant lets the search URL be reloaded, bookmarked or opened
+    without JavaScript.
+    """
+    query = request.GET.get("q", "")
+    context: dict = {"query": query, "searched": True}
+    try:
+        context["results"] = search_service.search(query)
+    except search_service.SearchError as exc:
+        context["error"] = str(exc)
+    except EmbeddingError:
+        logger.exception("Search failed because the embedding model is unavailable")
+        context["error"] = "Qidiruv modeli ishlamayapti. Birozdan soʻng qayta urinib koʻring."
+
+    if request.headers.get("HX-Request"):
+        return render(request, "documents/partials/search_results.html", context)
+    context.update(upload_form=DocumentUploadForm(), **_document_list_context())
+    return render(request, "documents/index.html", context)
 
 
 def _document_list_context() -> dict:
