@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import numpy as np
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -184,3 +186,54 @@ def test_concurrent_duplicate_upload_is_rejected_and_file_removed(create_documen
 
     assert set(media_root.rglob("*.pdf")) == files_before
     assert Document.objects.count() == 1
+
+
+def make_stale(document: Document) -> None:
+    Document.objects.filter(pk=document.pk).update(
+        updated_at=Document.stalled_before() - timedelta(minutes=1)
+    )
+
+
+class TestRetryIndexing:
+    def test_failed_document_is_reindexed(
+        self, fake_model, create_document, django_capture_on_commit_callbacks, monkeypatch
+    ):
+        monkeypatch.setattr(indexing_service, "queue_indexing", indexing_service.index_document)
+        document = create_document([LONG_PAGE], status=Document.Status.FAILED, error_message="x")
+
+        with django_capture_on_commit_callbacks(execute=True):
+            assert indexing_service.retry_indexing(document.pk) is True
+
+        document.refresh_from_db()
+        assert document.status == Document.Status.READY
+        assert document.error_message == ""
+        assert TextChunk.objects.filter(page__document=document).exists()
+
+    @pytest.mark.parametrize("status", [Document.Status.PENDING, Document.Status.PROCESSING])
+    def test_stalled_document_can_be_retried(self, create_document, monkeypatch, status):
+        queued = []
+        monkeypatch.setattr(indexing_service, "queue_indexing", queued.append)
+        document = create_document([LONG_PAGE], status=status)
+        make_stale(document)
+        document.refresh_from_db()
+        assert document.is_stalled and document.can_retry and not document.is_in_progress
+
+        assert indexing_service.retry_indexing(document.pk) is True
+
+        document.refresh_from_db()
+        assert document.status == Document.Status.PENDING
+        assert not document.is_stalled
+
+    @pytest.mark.parametrize(
+        "status", [Document.Status.PENDING, Document.Status.PROCESSING, Document.Status.READY]
+    )
+    def test_active_or_ready_documents_are_not_reset(self, create_document, monkeypatch, status):
+        queued = []
+        monkeypatch.setattr(indexing_service, "queue_indexing", queued.append)
+        document = create_document([LONG_PAGE], status=status)
+
+        assert indexing_service.retry_indexing(document.pk) is False
+
+        document.refresh_from_db()
+        assert document.status == status
+        assert queued == []

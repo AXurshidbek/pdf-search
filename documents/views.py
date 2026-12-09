@@ -68,6 +68,16 @@ def delete_document(request: HttpRequest, pk: int) -> HttpResponse:
     return redirect("documents:index")
 
 
+@require_POST
+def retry_document(request: HttpRequest, pk: int) -> HttpResponse:
+    document = get_object_or_404(Document, pk=pk)
+    if not indexing_service.retry_indexing(document.pk):
+        logger.info("Document %s is not failed or stalled; retry ignored", document.pk)
+    if request.headers.get("HX-Request"):
+        return render(request, "documents/partials/document_list.html", _document_list_context())
+    return redirect("documents:index")
+
+
 @require_GET
 def document_file(request: HttpRequest, pk: int) -> FileResponse:
     """Serve the original PDF inline so links like ``.../file/#page=5`` open that page."""

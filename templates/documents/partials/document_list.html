@@ -17,6 +17,17 @@
           </div>
           {% if document.error_message %}
             <p class="alert alert-error">{{ document.error_message }}</p>
+          {% elif document.is_stalled %}
+            <p class="alert alert-error">Indekslash uzoq vaqtdan beri tugamadi — jarayon toʻxtab qolgan boʻlishi mumkin. Qayta indekslab koʻring.</p>
+          {% endif %}
+          {% if document.can_retry %}
+            <form action="{% url 'documents:retry' document.pk %}" method="post"
+                  hx-post="{% url 'documents:retry' document.pk %}"
+                  hx-target="#document-list"
+                  hx-swap="outerHTML">
+              {% csrf_token %}
+              <button type="submit" class="button button-secondary button-small">Qayta indekslash</button>
+            </form>
           {% endif %}
           <form action="{% url 'documents:delete' document.pk %}" method="post"
                 hx-post="{% url 'documents:delete' document.pk %}"
