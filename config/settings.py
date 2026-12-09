@@ -70,6 +70,7 @@ TEMPLATES = [
 # Runtime data (database + uploaded files) lives in one directory so Docker
 # can persist it with a single volume.
 DATA_DIR = Path(os.environ.get("APP_DATA_DIR", BASE_DIR / "data"))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 DATABASES = {
     "default": {
