@@ -266,3 +266,42 @@ class TestSearchView:
         response = client.get(reverse("documents:search"), {"q": "Temur"})
 
         assert "Qidiruv modeli ishlamayapti" in response.content.decode()
+
+
+class TestRetry:
+    def test_retry_button_shown_for_failed_document(self, client, create_document):
+        create_document(["x"], status=Document.Status.FAILED, error_message="Xato")
+
+        content = client.get(reverse("documents:document_list")).content.decode()
+
+        assert "Qayta indekslash" in content
+
+    def test_retry_requeues_failed_document(self, client, create_document, queued):
+        document = create_document(["x"], status=Document.Status.FAILED, error_message="Xato")
+
+        response = client.post(reverse("documents:retry", args=[document.pk]), headers=HTMX)
+
+        document.refresh_from_db()
+        assert response.status_code == 200
+        assert document.status == Document.Status.PENDING
+        assert document.error_message == ""
+
+    def test_retry_ignored_for_ready_document(self, client, create_document, queued):
+        document = create_document(["x"], status=Document.Status.READY)
+
+        client.post(reverse("documents:retry", args=[document.pk]), headers=HTMX)
+
+        document.refresh_from_db()
+        assert document.status == Document.Status.READY
+        assert "Qayta indekslash" not in client.get(reverse("documents:index")).content.decode()
+
+
+def test_stalled_document_stops_polling_and_explains(client, create_document):
+    document = create_document(["x"], status=Document.Status.PROCESSING)
+    Document.objects.filter(pk=document.pk).update(updated_at=Document.stalled_before())
+
+    content = client.get(reverse("documents:document_list")).content.decode()
+
+    assert "hx-trigger" not in content
+    assert "toʻxtab qolgan" in content
+    assert "Qayta indekslash" in content
