@@ -452,6 +452,14 @@ similarity between the query and each sentence, so for
 first, but the highlighted sentence is about his father's move to Bukhara;
 the sentence with *Afshona* is visible in the expanded passage.
 
+### Screenshots
+
+Taken in Chrome against the 4-document library from section 13.
+
+| Results with labelled scores | Question without an answer | Phone width |
+| --- | --- | --- |
+| ![Search results](screenshots/search-results.png) | ![No answer](screenshots/no-answer.png) | ![Mobile](screenshots/search-results-mobile.png) |
+
 ## 16. Database design
 
 ```
