@@ -15,7 +15,7 @@ import logging
 
 from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from kombu.exceptions import OperationalError
 
@@ -42,6 +42,10 @@ class IndexingError(Exception):
     """A document that cannot be indexed; the message is shown to the user."""
 
 
+class DuplicateDocumentError(Exception):
+    """The same file content has already been uploaded."""
+
+
 def content_hash(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -51,16 +55,24 @@ def create_document(uploaded_file: UploadedFile, data: bytes, page_count: int) -
 
     The task is queued only after the transaction commits, so the worker
     can never pick up a document row that does not exist yet.
+
+    Raises DuplicateDocumentError if an identical file was saved concurrently
+    (the form already rejects known duplicates; the unique constraint is the
+    final guard).
     """
-    with transaction.atomic():
-        document = Document(
-            original_name=uploaded_file.name,
-            content_hash=content_hash(data),
-            page_count=page_count,
-        )
-        document.file.save(uploaded_file.name, uploaded_file, save=False)
-        document.save()
-        transaction.on_commit(lambda: queue_indexing(document.pk))
+    document = Document(
+        original_name=uploaded_file.name,
+        content_hash=content_hash(data),
+        page_count=page_count,
+    )
+    document.file.save(uploaded_file.name, uploaded_file, save=False)
+    try:
+        with transaction.atomic():
+            document.save()
+            transaction.on_commit(lambda: queue_indexing(document.pk))
+    except IntegrityError as exc:
+        document.file.delete(save=False)
+        raise DuplicateDocumentError from exc
     return document
 
 
