@@ -1,0 +1,164 @@
+"""Document lifecycle: accepting an upload and building its search index.
+
+Indexing pipeline (run by a Celery worker, see tasks.py):
+
+    pending -> processing -> extract pages -> chunk -> embed -> save -> ready
+                         \\-> failed (with an error message)
+
+All slow work (PDF parsing and embedding) happens in memory first. Pages,
+chunks and the final "ready" status are then written in a single database
+transaction, so a failure can never leave a half-indexed document behind.
+"""
+
+import hashlib
+import logging
+
+from django.conf import settings
+from django.core.files.uploadedfile import UploadedFile
+from django.db import transaction
+from django.utils import timezone
+from kombu.exceptions import OperationalError
+
+from documents.models import Document, DocumentPage, TextChunk
+
+from . import embedding_service, pdf_service
+from .chunking_service import Chunk, chunk_pages
+from .embedding_service import EmbeddingError
+from .pdf_service import PageText, PdfError
+
+logger = logging.getLogger(__name__)
+
+NO_TEXT_MESSAGE = (
+    "PDF faylda ajratib olinadigan matn topilmadi. Ehtimol, bu skanerlangan "
+    "(rasm koʻrinishidagi) hujjat — bunday fayllar uchun OCR qoʻllab-quvvatlanmaydi."
+)
+QUEUE_UNAVAILABLE_MESSAGE = (
+    "Indekslash navbatiga ulanib boʻlmadi. Hujjatni oʻchirib, qayta yuklang."
+)
+UNEXPECTED_ERROR_MESSAGE = "Kutilmagan xatolik yuz berdi. Batafsil maʼlumot server jurnalida."
+
+
+class IndexingError(Exception):
+    """A document that cannot be indexed; the message is shown to the user."""
+
+
+def content_hash(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def create_document(uploaded_file: UploadedFile, data: bytes, page_count: int) -> Document:
+    """Save an already validated upload and queue it for indexing.
+
+    The task is queued only after the transaction commits, so the worker
+    can never pick up a document row that does not exist yet.
+    """
+    with transaction.atomic():
+        document = Document(
+            original_name=uploaded_file.name,
+            content_hash=content_hash(data),
+            page_count=page_count,
+        )
+        document.file.save(uploaded_file.name, uploaded_file, save=False)
+        document.save()
+        transaction.on_commit(lambda: queue_indexing(document.pk))
+    return document
+
+
+def queue_indexing(document_id: int) -> None:
+    """Send the indexing task to Celery; mark the document failed if Redis is down."""
+    # Imported here because tasks.py imports this module.
+    from documents.tasks import index_document_task
+
+    try:
+        index_document_task.delay(document_id)
+    except OperationalError:
+        logger.exception("Could not queue indexing for document %s", document_id)
+        _mark_failed(document_id, QUEUE_UNAVAILABLE_MESSAGE)
+
+
+def index_document(document_id: int) -> None:
+    """Build the search index for one document.
+
+    Safe to call more than once: only a document in the "pending" state is
+    processed, and the switch to "processing" is a single atomic UPDATE.
+    """
+    claimed = Document.objects.filter(pk=document_id, status=Document.Status.PENDING).update(
+        status=Document.Status.PROCESSING, error_message="", updated_at=timezone.now()
+    )
+    if not claimed:
+        logger.info("Document %s is not pending, skipping indexing", document_id)
+        return
+
+    document = Document.objects.get(pk=document_id)
+    logger.info("Indexing document %s (%s)", document.pk, document.original_name)
+    try:
+        pages, chunks, vectors = _build_index(document)
+    except IndexingError as exc:
+        _mark_failed(document_id, str(exc))
+        return
+    except Exception:
+        # Last line of defence: whatever goes wrong, the document must not
+        # stay in "processing" forever. The traceback goes to the log.
+        logger.exception("Unexpected error while indexing document %s", document_id)
+        _mark_failed(document_id, UNEXPECTED_ERROR_MESSAGE)
+        return
+
+    _save_index(document_id, pages, chunks, vectors)
+
+
+def _build_index(document: Document) -> tuple[list[PageText], list[Chunk], list[bytes]]:
+    """Extract, chunk and embed the document in memory (no database writes)."""
+    try:
+        pages = pdf_service.extract_pages(document.file.path)
+    except PdfError as exc:
+        raise IndexingError(str(exc)) from exc
+
+    chunks = chunk_pages(pages, settings.CHUNK_SIZE_WORDS, settings.CHUNK_OVERLAP_WORDS)
+    if not chunks:
+        raise IndexingError(NO_TEXT_MESSAGE)
+
+    try:
+        vectors = embedding_service.embed_passages([chunk.text for chunk in chunks])
+        serialized = [embedding_service.vector_to_bytes(vector) for vector in vectors]
+    except EmbeddingError as exc:
+        raise IndexingError(f"Matn vektorlarini hisoblashda xatolik: {exc}") from exc
+
+    return pages, chunks, serialized
+
+
+def _save_index(
+    document_id: int, pages: list[PageText], chunks: list[Chunk], vectors: list[bytes]
+) -> None:
+    with transaction.atomic():
+        # The user may have deleted the document while it was being processed.
+        if not Document.objects.filter(pk=document_id).exists():
+            logger.info("Document %s was deleted during indexing", document_id)
+            return
+
+        page_rows = DocumentPage.objects.bulk_create(
+            DocumentPage(document_id=document_id, page_number=page.page_number, text=page.text)
+            for page in pages
+        )
+        page_ids = {row.page_number: row.pk for row in page_rows}
+        TextChunk.objects.bulk_create(
+            TextChunk(
+                page_id=page_ids[chunk.page_number],
+                position=chunk.position,
+                text=chunk.text,
+                embedding=vector,
+            )
+            for chunk, vector in zip(chunks, vectors, strict=True)
+        )
+        Document.objects.filter(pk=document_id).update(
+            status=Document.Status.READY,
+            page_count=len(pages),
+            error_message="",
+            updated_at=timezone.now(),
+        )
+    logger.info("Document %s is ready: %d chunks", document_id, len(chunks))
+
+
+def _mark_failed(document_id: int, message: str) -> None:
+    Document.objects.filter(pk=document_id).update(
+        status=Document.Status.FAILED, error_message=message, updated_at=timezone.now()
+    )
