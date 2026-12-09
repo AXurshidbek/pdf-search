@@ -98,10 +98,13 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
-# In production WhiteNoise serves the output of `collectstatic` (run in the
-# Docker build). In development it reads the static directories directly.
+# WhiteNoise serves static files in every mode. With USE_FINDERS it also
+# finds files in the source directories, so the app works (including htmx,
+# which the upload form needs) even when `collectstatic` has not been run,
+# e.g. `manage.py runserver` with DEBUG off. In Docker the files collected at
+# build time are used.
+WHITENOISE_USE_FINDERS = True
 WHITENOISE_AUTOREFRESH = DEBUG
-WHITENOISE_USE_FINDERS = DEBUG
 
 MEDIA_ROOT = DATA_DIR / "media"
 MEDIA_URL = "media/"
