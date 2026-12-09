@@ -16,6 +16,10 @@ from dataclasses import dataclass
 
 from .pdf_service import PageText
 
+# Sentences longer than this are cut when sentences are embedded for result
+# snippets (see embedding_service.embed_sentences).
+SENTENCE_MAX_WORDS = 35
+
 # Pages with fewer words than this (page numbers, running headers, a lone
 # title) carry no searchable meaning and would only produce noisy matches.
 MIN_CHUNK_WORDS = 5
@@ -98,6 +102,11 @@ def split_into_chunks(text: str, size: int, overlap: int) -> list[str]:
         chunks.append(current)
 
     return [" ".join(words) for words in chunks]
+
+
+def split_sentences(text: str, max_words: int) -> list[str]:
+    """Split text into sentences, cutting any sentence longer than ``max_words``."""
+    return [" ".join(words) for words in _sentence_pieces(text, max_words) if words]
 
 
 def _sentence_pieces(text: str, size: int) -> list[list[str]]:

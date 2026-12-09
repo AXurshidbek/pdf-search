@@ -7,6 +7,7 @@ from kombu.exceptions import OperationalError
 
 from documents.models import Document, DocumentPage, TextChunk
 from documents.services import embedding_service, indexing_service
+from documents.services.chunking_service import SENTENCE_MAX_WORDS, split_sentences
 from documents.services.embedding_service import EmbeddingError
 
 from .conftest import UZBEK_SAMPLE, make_pdf
@@ -37,6 +38,11 @@ def test_successful_indexing_stores_pages_chunks_and_embeddings(
         vector = embedding_service.vector_from_bytes(bytes(chunk.embedding))
         assert vector.shape == (settings.EMBEDDING_DIMENSION,)
         assert np.linalg.norm(vector) == pytest.approx(1.0, rel=1e-5)
+        sentence_count = len(split_sentences(chunk.text, SENTENCE_MAX_WORDS))
+        sentences = embedding_service.matrix_from_bytes(
+            bytes(chunk.sentence_embeddings), sentence_count
+        )
+        np.testing.assert_allclose(np.linalg.norm(sentences, axis=1), 1.0, rtol=1e-5)
 
 
 def test_pdf_without_text_fails_with_clear_message(fake_model, create_document):

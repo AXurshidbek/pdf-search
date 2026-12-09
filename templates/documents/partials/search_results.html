@@ -9,7 +9,7 @@
 {% else %}
   <div class="results-header">
     <p class="results-summary">«{{ query }}» boʻyicha {{ results|length }} ta eng oʻxshash parcha</p>
-    <p class="results-note">Oʻxshashlik — soʻrov va parcha maʼnolari orasidagi kosinus oʻxshashlik (×100). U natijalarni tartiblash uchun ishlatiladi va javob toʻgʻri ekanining ehtimoli emas.</p>
+    <p class="results-note">Har bir natijada soʻrovga maʼnosi eng yaqin gap ajratib koʻrsatilgan. Oʻxshashlik — soʻrov va parcha maʼnolari orasidagi kosinus oʻxshashlik (×100); u natijalarni tartiblash uchun ishlatiladi va javob toʻgʻri ekanining ehtimoli emas.</p>
   </div>
   <ol class="result-list">
     {% for result in results %}
@@ -28,15 +28,13 @@
             <span class="score-bar"><span style="width: {{ result.similarity_percent|stringformat:'.1f' }}%"></span></span>
           </div>
         </div>
-        {% with excerpt=result.text|truncatewords:60 %}
-          <p class="result-text">{{ excerpt }}</p>
-          {% if excerpt != result.text %}
-            <details class="result-more">
-              <summary>Toʻliq parchani koʻrsatish</summary>
-              <p class="result-text">{{ result.text }}</p>
-            </details>
-          {% endif %}
-        {% endwith %}
+        <p class="result-text">{% if result.snippet.before %}{{ result.snippet.before }} {% endif %}<mark>{{ result.snippet.match }}</mark>{% if result.snippet.after %} {{ result.snippet.after }}{% endif %}</p>
+        {% if result.snippet.match != result.text %}
+          <details class="result-more">
+            <summary>Toʻliq parchani koʻrsatish</summary>
+            <p class="result-text">{{ result.text }}</p>
+          </details>
+        {% endif %}
       </li>
     {% endfor %}
   </ol>

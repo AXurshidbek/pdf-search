@@ -32,7 +32,7 @@ def test_index_page_renders_in_uzbek(client):
     assert response.status_code == 200
     content = response.content.decode()
     assert '<html lang="uz">' in content
-    assert "Hali hech qanday hujjat yuklanmagan" in content
+    assert "Hali hujjat yuklanmagan" in content
 
 
 class TestUpload:
@@ -48,7 +48,7 @@ class TestUpload:
         assert document.page_count == 2
         assert queued == [document.pk]
         content = response.content.decode()
-        assert "«darslik.pdf» yuklandi" in content
+        assert "<strong>darslik.pdf</strong> yuklandi" in content
         assert 'hx-swap-oob="true"' in content
         assert 'hx-trigger="every 3s"' in content
 
@@ -105,9 +105,9 @@ class TestUpload:
         content = response.content.decode()
         names = sorted(Document.objects.values_list("original_name", flat=True))
         assert names == ["biologiya.pdf", "tarix.pdf"]
-        assert "«tarix.pdf» yuklandi" in content
-        assert "«biologiya.pdf» yuklandi" in content
-        assert "«eslatma.txt»: Faqat .pdf" in content
+        assert "<strong>tarix.pdf</strong> yuklandi" in content
+        assert "<strong>biologiya.pdf</strong> yuklandi" in content
+        assert "<strong>eslatma.txt</strong>: Faqat .pdf" in content
 
     def test_same_file_twice_in_one_request_is_saved_once(self, client, queued):
         data = make_pdf([UZBEK_SAMPLE])
@@ -119,7 +119,7 @@ class TestUpload:
         response = client.post(reverse("documents:upload"), {"file": files}, headers=HTMX)
 
         assert Document.objects.count() == 1
-        assert "«b.pdf»: Bu fayl allaqachon yuklangan" in response.content.decode()
+        assert "<strong>b.pdf</strong>: Bu fayl allaqachon yuklangan" in response.content.decode()
 
     def test_upload_works_without_javascript(self, client, queued):
         """Without htmx the form is a normal POST and the full page is returned."""
@@ -128,7 +128,7 @@ class TestUpload:
         content = response.content.decode()
         assert response.status_code == 200
         assert "<html" in content
-        assert "«oddiy.pdf» yuklandi" in content
+        assert "<strong>oddiy.pdf</strong> yuklandi" in content
         assert Document.objects.filter(original_name="oddiy.pdf").exists()
 
     def test_upload_form_posts_without_htmx(self, client):
@@ -305,3 +305,19 @@ def test_stalled_document_stops_polling_and_explains(client, create_document):
     assert "hx-trigger" not in content
     assert "toʻxtab qolgan" in content
     assert "Qayta indekslash" in content
+
+
+def test_search_results_highlight_best_sentence(client, fake_model, create_document, settings):
+    settings.SEARCH_MIN_SIMILARITY = 0.0
+    sentences = [f"Bu {n}-gap boshqa mavzuda." for n in range(12)]
+    sentences.insert(6, "Registon maydonida uchta madrasa bor.")
+    document = create_document([" ".join(sentences)], name="samarqand.pdf")
+    indexing_service.index_document(document.pk)
+
+    response = client.get(
+        reverse("documents:search"), {"q": "Registon madrasa"}, headers={"HX-Request": "1"}
+    )
+
+    content = response.content.decode()
+    assert "<mark>Registon maydonida uchta madrasa bor.</mark>" in content
+    assert "Toʻliq parchani koʻrsatish" in content
