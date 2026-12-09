@@ -10,6 +10,8 @@ from pathlib import Path
 import pymupdf
 
 PDF_SIGNATURE = b"%PDF-"
+# PDF readers accept the signature anywhere in the first 1024 bytes.
+SIGNATURE_SEARCH_BYTES = 1024
 
 
 class PdfError(Exception):
@@ -24,9 +26,9 @@ class PageText:
     text: str
 
 
-def has_pdf_signature(header: bytes) -> bool:
-    """Return True if the bytes start with the PDF magic number."""
-    return header.startswith(PDF_SIGNATURE)
+def has_pdf_signature(data: bytes) -> bool:
+    """Return True if the PDF magic number appears where readers look for it."""
+    return PDF_SIGNATURE in data[:SIGNATURE_SEARCH_BYTES]
 
 
 def count_pages(data: bytes) -> int:

@@ -171,3 +171,16 @@ def test_celery_task_runs_indexing(fake_model, create_document):
 
     document.refresh_from_db()
     assert document.status == Document.Status.READY
+
+
+def test_concurrent_duplicate_upload_is_rejected_and_file_removed(create_document, media_root):
+    data = make_pdf([UZBEK_SAMPLE])
+    create_document(["birinchi"], content_hash=indexing_service.content_hash(data))
+    files_before = set(media_root.rglob("*.pdf"))
+    upload = SimpleUploadedFile("nusxa.pdf", data, content_type="application/pdf")
+
+    with pytest.raises(indexing_service.DuplicateDocumentError):
+        indexing_service.create_document(upload, data, page_count=1)
+
+    assert set(media_root.rglob("*.pdf")) == files_before
+    assert Document.objects.count() == 1

@@ -62,4 +62,6 @@ def test_extract_pages_raises_for_missing_file(tmp_path):
 
 def test_has_pdf_signature():
     assert pdf_service.has_pdf_signature(b"%PDF-1.7\n...")
+    assert pdf_service.has_pdf_signature(b"\n\n%PDF-1.4\n...")
     assert not pdf_service.has_pdf_signature(b"PK\x03\x04")
+    assert not pdf_service.has_pdf_signature(b" " * 2000 + b"%PDF-1.7")

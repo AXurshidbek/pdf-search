@@ -37,11 +37,8 @@ def create_document(db):
 
     def factory(pages: list[str], name: str = "hujjat.pdf", **fields) -> Document:
         data = make_pdf(pages)
-        document = Document(
-            original_name=name,
-            content_hash=hashlib.sha256(data + name.encode()).hexdigest(),
-            **fields,
-        )
+        fields.setdefault("content_hash", hashlib.sha256(data + name.encode()).hexdigest())
+        document = Document(original_name=name, **fields)
         document.file.save(name, ContentFile(data), save=False)
         document.save()
         return document
