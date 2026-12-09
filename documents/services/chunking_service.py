@@ -39,6 +39,19 @@ _CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 _WHITESPACE = re.compile(r"\s+")
 _SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
 
+# Text that carries no searchable meaning but matches many queries weakly:
+# web addresses (often split over lines inside parentheses) and numeric
+# citation markers such as "[12]" or "[3, 4]".
+_URL_IN_PARENTHESES = re.compile(r"\(\s*(?:https?://|www\.)[^)]*\)")
+_URL = re.compile(r"(?:https?://|www\.)\S+")
+_CITATION_MARKER = re.compile(r"\[\d+(?:\s*[,–-]\s*\d+)*\]")
+
+# A short line that appears on at least this share of a document's pages is
+# a running header or footer (title, date, site name, page URL).
+REPEATED_LINE_MIN_SHARE = 0.6
+REPEATED_LINE_MIN_PAGES = 3
+REPEATED_LINE_MAX_WORDS = 12
+
 
 @dataclass(frozen=True)
 class Chunk:
@@ -68,11 +81,48 @@ def unify_apostrophes(text: str) -> str:
     return text.translate(_APOSTROPHE_VARIANTS)
 
 
+def remove_noise(text: str) -> str:
+    """Drop URLs and citation markers from normalized text."""
+    text = _URL_IN_PARENTHESES.sub(" ", text)
+    text = _URL.sub(" ", text)
+    text = _CITATION_MARKER.sub("", text)
+    return _WHITESPACE.sub(" ", text).strip()
+
+
+def find_repeated_lines(pages: list[PageText]) -> set[str]:
+    """Short lines repeated on most pages of a document (headers, footers)."""
+    if len(pages) < REPEATED_LINE_MIN_PAGES:
+        return set()
+    counts: dict[str, int] = {}
+    for page in pages:
+        for line in {_line_key(line) for line in page.text.splitlines()}:
+            if line and len(line.split()) <= REPEATED_LINE_MAX_WORDS:
+                counts[line] = counts.get(line, 0) + 1
+    needed = REPEATED_LINE_MIN_SHARE * len(pages)
+    return {line for line, count in counts.items() if count >= needed}
+
+
+def _line_key(line: str) -> str:
+    # Page numbers inside a footer ("3 / 12") change from page to page.
+    return re.sub(r"\d+", "#", normalize_text(line))
+
+
+def clean_page_text(text: str, repeated_lines: set[str]) -> str:
+    """Page text ready for chunking: headers/footers removed, normalized, de-noised."""
+    if repeated_lines:
+        text = "\n".join(
+            line for line in text.splitlines() if _line_key(line) not in repeated_lines
+        )
+    return remove_noise(normalize_text(text))
+
+
 def chunk_pages(pages: Iterable[PageText], size: int, overlap: int) -> list[Chunk]:
-    """Normalize every page and split it into chunks of at most ``size`` words."""
+    """Clean every page and split it into chunks of at most ``size`` words."""
+    pages = list(pages)
+    repeated_lines = find_repeated_lines(pages)
     chunks: list[Chunk] = []
     for page in pages:
-        page_text = normalize_text(page.text)
+        page_text = clean_page_text(page.text, repeated_lines)
         for position, text in enumerate(split_into_chunks(page_text, size, overlap)):
             chunks.append(Chunk(page_number=page.page_number, position=position, text=text))
     return chunks

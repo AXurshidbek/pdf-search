@@ -15,6 +15,7 @@ from documents.forms import DUPLICATE_MESSAGE, DocumentUploadForm
 from documents.models import Document
 from documents.services import indexing_service, search_service
 from documents.services.embedding_service import EmbeddingError
+from documents.services.reranking_service import RerankingError
 
 logger = logging.getLogger(__name__)
 
@@ -102,8 +103,8 @@ def search(request: HttpRequest) -> HttpResponse:
         context["results"] = search_service.search(query)
     except search_service.SearchError as exc:
         context["error"] = str(exc)
-    except EmbeddingError:
-        logger.exception("Search failed because the embedding model is unavailable")
+    except (EmbeddingError, RerankingError):
+        logger.exception("Search failed because a search model is unavailable")
         context["error"] = "Qidiruv modeli ishlamayapti. Birozdan soʻng qayta urinib koʻring."
 
     if request.headers.get("HX-Request"):

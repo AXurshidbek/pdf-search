@@ -157,7 +157,23 @@ CHUNK_OVERLAP_WORDS = env_int("CHUNK_OVERLAP_WORDS", 30)
 # Search (see documents/services/search_service.py)
 SEARCH_RESULT_LIMIT = env_int("SEARCH_RESULT_LIMIT", 10)
 SEARCH_MIN_QUERY_LENGTH = env_int("SEARCH_MIN_QUERY_LENGTH", 3)
+# Only used when no reranker is configured: passages below this cosine
+# similarity are hidden. It cannot tell relevant from unrelated passages.
 SEARCH_MIN_SIMILARITY = float(os.environ.get("SEARCH_MIN_SIMILARITY", "0.80"))
+# Combine the dense ranking with BM25 keyword ranking (see lexical_service).
+SEARCH_USE_BM25 = env_bool("SEARCH_USE_BM25", True)
+# This many hybrid (dense + BM25) candidates are re-scored by the reranker.
+SEARCH_CANDIDATES = env_int("SEARCH_CANDIDATES", 12)
+# Passages with a lower reranker score are not shown. Calibrated on the
+# evaluation set: see "Relevance threshold" in README.md.
+SEARCH_MIN_RELEVANCE = float(os.environ.get("SEARCH_MIN_RELEVANCE", "0.2"))
+
+# Cross-encoder reranker (see documents/services/reranking_service.py).
+# Set RERANKER_MODEL_NAME to an empty string to disable reranking.
+RERANKER_MODEL_NAME = os.environ.get(
+    "RERANKER_MODEL_NAME", "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
+)
+RERANKER_MAX_LENGTH = env_int("RERANKER_MAX_LENGTH", 512)
 
 LOGGING = {
     "version": 1,
