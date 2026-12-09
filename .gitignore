@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Environment
+.env
+
+# Local runtime data
+data/
+media/
+staticfiles/
+db.sqlite3*
+
+# Sample PDFs used for manual testing (not redistributed)
+sample_pdfs/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
