@@ -1,26 +1,29 @@
+{# A normal multipart POST form; htmx upgrades it to an in-page request when available. #}
 <form id="upload-form" class="upload-form"
+      action="{% url 'documents:upload' %}" method="post" enctype="multipart/form-data"
       hx-post="{% url 'documents:upload' %}"
       hx-encoding="multipart/form-data"
       hx-target="this"
       hx-swap="outerHTML"
       hx-disabled-elt="find button"
       hx-indicator="#upload-indicator">
+  {% csrf_token %}
   <span class="field-label">PDF fayl yuklash</span>
   <div class="file-picker">
     {# The native file input shows browser-language text, so it is hidden and a label is shown instead. #}
-    <input type="file" name="{{ upload_form.file.html_name }}" id="{{ upload_form.file.id_for_label }}"
+    <input type="file" name="file" id="upload-file" multiple
            accept=".pdf,application/pdf" class="visually-hidden"
-           onchange="this.form.querySelector('.file-name').textContent = this.files.length ? this.files[0].name : 'Fayl tanlanmagan'">
-    <label for="{{ upload_form.file.id_for_label }}" class="button button-secondary">Faylni tanlash</label>
+           onchange="this.form.querySelector('.file-name').textContent = this.files.length === 1 ? this.files[0].name : (this.files.length ? this.files.length + ' ta fayl tanlandi' : 'Fayl tanlanmagan')">
+    <label for="upload-file" class="button button-secondary">Fayllarni tanlash</label>
     <span class="file-name">Fayl tanlanmagan</span>
   </div>
-  <p class="field-help">Faqat matnli PDF, eng koʻpi {{ upload_form.max_size_mb }} MB.</p>
-  {% for error in upload_form.file.errors %}
-    <p class="alert alert-error" role="alert">{{ error }}</p>
+  <p class="field-help">Bir yoki bir nechta matnli PDF, har biri eng koʻpi {{ max_upload_size_mb }} MB.</p>
+  {% for name, error in upload_errors %}
+    <p class="alert alert-error" role="alert">{% if name %}«{{ name }}»: {% endif %}{{ error }}</p>
   {% endfor %}
-  {% if uploaded_name %}
-    <p class="alert alert-success" role="status">«{{ uploaded_name }}» yuklandi va indekslash navbatiga qoʻyildi.</p>
-  {% endif %}
+  {% for name in uploaded_names %}
+    <p class="alert alert-success" role="status">«{{ name }}» yuklandi va indekslash navbatiga qoʻyildi.</p>
+  {% endfor %}
   <button type="submit" class="button">
     Yuklash
     <span id="upload-indicator" class="spinner htmx-indicator" aria-hidden="true"></span>

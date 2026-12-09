@@ -23,18 +23,15 @@ class DocumentUploadForm(forms.Form):
         },
     )
 
-    @property
-    def max_size_mb(self) -> int:
-        return settings.MAX_UPLOAD_SIZE_MB
-
     def clean_file(self):
         uploaded = self.cleaned_data["file"]
 
         if not uploaded.name.lower().endswith(".pdf"):
             raise forms.ValidationError("Faqat .pdf kengaytmali fayllarni yuklash mumkin.")
 
-        if uploaded.size > self.max_size_mb * 1024 * 1024:
-            raise forms.ValidationError(f"Fayl hajmi {self.max_size_mb} MB dan oshmasligi kerak.")
+        max_size_mb = settings.MAX_UPLOAD_SIZE_MB
+        if uploaded.size > max_size_mb * 1024 * 1024:
+            raise forms.ValidationError(f"Fayl hajmi {max_size_mb} MB dan oshmasligi kerak.")
 
         data = uploaded.read()
         uploaded.seek(0)
