@@ -3,13 +3,13 @@
 {% elif not results %}
   <div class="empty-state">
     {% include "icons/search.svg" %}
-    <p class="empty-title">Mos parcha topilmadi</p>
-    <p>«{{ query }}» soʻrovi boʻyicha yetarlicha oʻxshash matn yoʻq. Boshqa soʻzlar bilan yoki toʻliqroq yozib koʻring.</p>
+    <p class="empty-title">Ushbu soʻrov boʻyicha mos maʼlumot topilmadi.</p>
+    <p>Yuklangan hujjatlarda «{{ query }}» savoliga javob boʻladigan parcha yoʻq. Savolni boshqa soʻzlar bilan yozib koʻring yoki kerakli hujjatni yuklang.</p>
   </div>
 {% else %}
   <div class="results-header">
-    <p class="results-summary">«{{ query }}» boʻyicha {{ results|length }} ta eng oʻxshash parcha</p>
-    <p class="results-note">Har bir natijada soʻrovga maʼnosi eng yaqin gap ajratib koʻrsatilgan. Oʻxshashlik — soʻrov va parcha maʼnolari orasidagi kosinus oʻxshashlik (×100); u natijalarni tartiblash uchun ishlatiladi va javob toʻgʻri ekanining ehtimoli emas.</p>
+    <p class="results-summary">«{{ query }}» boʻyicha {{ results|length }} ta mos parcha</p>
+    <p class="results-note">Har bir natijada soʻrovga eng yaqin gap ajratib koʻrsatilgan. <strong>Moslik</strong> — qayta tartiblash modelining soʻrov va parchani birga oʻqib bergan bahosi; natijalar shu baho boʻyicha tartiblangan va past baholi parchalar koʻrsatilmaydi. <strong>Kosinus oʻxshashlik</strong> — vektorlar orasidagi matematik oʻxshashlik oʻlchovi. Ikkalasi ham javob toʻgʻri ekanining ehtimoli emas.</p>
   </div>
   <ol class="result-list">
     {% for result in results %}
@@ -23,10 +23,18 @@
             </a>
             <span class="pill">{{ result.page_number }}-sahifa</span>
           </div>
-          <div class="score" title="Kosinus oʻxshashlik: {{ result.similarity|floatformat:4 }}">
-            <span class="score-value">{{ result.similarity_percent }}%</span>
-            <span class="score-bar"><span style="width: {{ result.similarity_percent|stringformat:'.1f' }}%"></span></span>
-          </div>
+          <dl class="score">
+            {% if result.relevance_level %}
+              <div class="score-row" title="Qayta tartiblash modeli bahosi: {{ result.relevance|floatformat:2 }} (0 dan yuqori — mos)">
+                <dt>Moslik</dt>
+                <dd><span class="relevance relevance-{{ result.relevance_level }}">{% if result.relevance_level == "high" %}Yuqori{% elif result.relevance_level == "medium" %}Oʻrtacha{% else %}Past{% endif %}</span></dd>
+              </div>
+            {% endif %}
+            <div class="score-row" title="Soʻrov va parcha vektorlari orasidagi kosinus oʻxshashlik: {{ result.similarity|floatformat:4 }}">
+              <dt>Kosinus oʻxshashlik</dt>
+              <dd class="score-value">{{ result.similarity_percent }}%</dd>
+            </div>
+          </dl>
         </div>
         <p class="result-text">{% if result.snippet.before %}{{ result.snippet.before }} {% endif %}<mark>{{ result.snippet.match }}</mark>{% if result.snippet.after %} {{ result.snippet.after }}{% endif %}</p>
         {% if result.snippet.match != result.text %}

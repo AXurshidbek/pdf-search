@@ -1,0 +1,183 @@
+{
+  "description": "Uzbek search queries over the sample corpus (11 uz.wikipedia.org articles saved as PDF in sample_pdfs/). 'relevant' lists every page that contains the answer, found by reading the extracted page text; 'evidence' is a quote from that text. Queries with an empty 'relevant' list have no answer in the corpus.",
+  "queries": [
+    {
+      "query": "Amir Temur qayerda tug'ilgan?",
+      "type": "exact_name",
+      "relevant": [["Amir_Temur.pdf", 1], ["Amir_Temur.pdf", 2]],
+      "evidence": "Tugʻilishi 9-aprel 1336-yil Kesh, Chigʻatoy ulusi (bugungi Shahrisabz, Oʻzbekiston)"
+    },
+    {
+      "query": "Temurbek qaysi qishloqda dunyoga kelgan?",
+      "type": "paraphrase",
+      "relevant": [["Amir_Temur.pdf", 2]],
+      "evidence": "Kesh shahri yaqinidagi Xoʻja ilgʻor qishlogʻida tugʻilgan"
+    },
+    {
+      "query": "Amir Temur qachon va qayerda vafot etgan?",
+      "type": "historical",
+      "relevant": [["Amir_Temur.pdf", 1], ["Amir_Temur.pdf", 9]],
+      "evidence": "Vafoti 18-fevral 1405-yil (68 yoshda) Oʻtror"
+    },
+    {
+      "query": "Ulugʻbek rasadxonasi qachon qurilgan?",
+      "type": "direct",
+      "relevant": [["Mirzo_Ulugʻbek.pdf", 1], ["Samarqand.pdf", 16]],
+      "evidence": "U 1424—1429-yillarda Samarqandda Ulugʻbek rasadxonasini qurdirdi."
+    },
+    {
+      "query": "Ulugʻbekning oʻlimiga kim sababchi boʻlgan?",
+      "type": "paraphrase",
+      "relevant": [["Mirzo_Ulugʻbek.pdf", 2], ["Mirzo_Ulugʻbek.pdf", 4]],
+      "evidence": "oʻz oʻgʻli Abdullatifni fitnasi tufayli 1449-yilda oktyabrning 27-sanasida … oʻldirildi"
+    },
+    {
+      "query": "Ulugʻbek tuzgan astronomik jadval qanday nomlanadi?",
+      "type": "scientific",
+      "relevant": [["Mirzo_Ulugʻbek.pdf", 3]],
+      "evidence": "eng buyuk ish „Ziji jadidi Koʻragoniy“ deb nomlangan astronomik jadval sanaladi"
+    },
+    {
+      "query": "Ibn Sino qayerda tugʻilgan?",
+      "type": "exact_name",
+      "relevant": [["Ibn_Sino.pdf", 1], ["Ibn_Sino.pdf", 3]],
+      "evidence": "taxminan 980-yil, Afshona, Movarounnahr, Somoniylar davlati"
+    },
+    {
+      "query": "Avitsenna bolaligi qaysi qishloqda oʻtgan?",
+      "type": "paraphrase",
+      "relevant": [["Ibn_Sino.pdf", 3]],
+      "evidence": "U Afshona qishlogʻida Sitora ismli qizga uylanib … Husayn 5 yoshga kirgach, Ibn Sinolar oilasi poytaxt – Buxoroga koʻchib keladi"
+    },
+    {
+      "query": "Tib qonunlarining dastlabki qismlari qayerda yozilgan?",
+      "type": "historical",
+      "relevant": [["Ibn_Sino.pdf", 4]],
+      "evidence": "eng muhimi „Tib qonunlari“ning dastlabki qismlarini yaratdi. 1014-yil olim Jurjonni tark etib"
+    },
+    {
+      "query": "Alisher Navoiy qachon va qayerda tugʻilgan?",
+      "type": "exact_name",
+      "relevant": [["Alisher_Navoiy.pdf", 1]],
+      "evidence": "Alisher Navoiy 1441-yil 9-fevralda … Hirotda tugʻildi."
+    },
+    {
+      "query": "Navoiy besh dostonni necha yilda yozib tugatgan?",
+      "type": "paraphrase",
+      "relevant": [["Alisher_Navoiy.pdf", 3]],
+      "evidence": "Navoiy besh dostonni ikki yilda tamomlaydi. 1483-yilda oʻz „Xamsa“sini yoza boshlab, 1485-yilning boshida tugatadi."
+    },
+    {
+      "query": "Fotosintez nima?",
+      "type": "scientific",
+      "relevant": [["Fotosintez.pdf", 1]],
+      "evidence": "Fotosintez … yorugʻlik energiyasi hisobiga oddiy birikmalardan murakkab moddalar hosil boʻlishi."
+    },
+    {
+      "query": "Oʻsimliklar yorugʻlik yordamida havoga kislorod chiqaradigan jarayon",
+      "type": "paraphrase",
+      "relevant": [["Fotosintez.pdf", 1]],
+      "evidence": "Fotosintezda barcha tirik organizmlarning nafas olishi uchun zarur boʻlgan kislorod atmosferaga ajralib chiqadi."
+    },
+    {
+      "query": "Orol dengizi nima sababdan qurib bormoqda?",
+      "type": "direct",
+      "relevant": [["Orol_dengizi.pdf", 2], ["Orol_dengizi.pdf", 3], ["Orol_dengizi.pdf", 4], ["Orol_dengizi.pdf", 6]],
+      "evidence": "asosiy sababi bu xoʻjalik ehtiyojlariga ishlatilishi yaʼni paxta, bugʻdoy sugʻorilishiga Amudaryo va Sirdaryodan foydalanganliklari"
+    },
+    {
+      "query": "Orol dengizining maydoni qancha boʻlgan?",
+      "type": "direct",
+      "relevant": [["Orol_dengizi.pdf", 1], ["Orol_dengizi.pdf", 3]],
+      "evidence": "Orol dengizi maydoni orollari bilan oʻrtacha 68,0 ming km² ni tashkil etgan"
+    },
+    {
+      "query": "Sayyoralar qaysi guruhlarga boʻlinadi?",
+      "type": "scientific",
+      "relevant": [["Quyosh_tizimi.pdf", 1]],
+      "evidence": "Sayyoralar, asosan, ichki (Merkuriy, Venera, Yer va Mars) va tashqi (Yupiter, Saturn, Uran va Neptun) guruhlarga boʻlinadi"
+    },
+    {
+      "query": "ARPANET",
+      "type": "exact_name",
+      "relevant": [["Internet.pdf", 4]],
+      "evidence": "AQShda ARPANETning paydo boʻlishi voqealarning keyingi rivojlanishiga turtki boʻldi"
+    },
+    {
+      "query": "Butunjahon kompyuter tarmogʻi qanday vujudga kelgan?",
+      "type": "paraphrase",
+      "relevant": [["Internet.pdf", 4]],
+      "evidence": "Dastlabki TCP/IP protokoliga asoslangan tarmoq tizimi 1984-yil AQSh Milliy Fanlar Akademiyasida yaratilib"
+    },
+    {
+      "query": "Oʻzbekistonning iqlimi qanday?",
+      "type": "direct",
+      "relevant": [["Oʻzbekiston_iqlimi.pdf", 1]],
+      "evidence": "Oʻzbekiston iqlimi — keskin kontinental iqlim."
+    },
+    {
+      "query": "Oʻzbekistonda eng koʻp yogʻin qayerga tushadi?",
+      "type": "scientific",
+      "relevant": [["Oʻzbekiston_iqlimi.pdf", 2]],
+      "evidence": "Oʻzbekistonda eng koʻp yillik yogʻin Gʻarbiy Tyanshan va Hisorning nam havoga roʻpara boʻlgan qismlariga toʻgʻri keladi."
+    },
+    {
+      "query": "Paxta tolasi qanday navlarga ajratiladi?",
+      "type": "direct",
+      "relevant": [["Paxta.pdf", 1]],
+      "evidence": "Paxta tolasi pishib yetilganlik koeffitsiyenti hamda tashqi koʻrinishi, rangi boʻyicha 5 sanoat naviga … 3 sinfga boʻlinadi."
+    },
+    {
+      "query": "Paxta dastlab qayerda yetishtirila boshlagan?",
+      "type": "historical",
+      "relevant": [["Paxta.pdf", 1]],
+      "evidence": "paxta yetishtirish Hindiston va Pokistonning Indus vodiysida boshlangan"
+    },
+    {
+      "query": "Samarqand shahri necha yoshda?",
+      "type": "historical",
+      "relevant": [["Samarqand.pdf", 6]],
+      "evidence": "Arxeologik qazishmalar natijasida Samarqandning yoshi aniqlandi va 1970-yilda shaharning 2500-yillik yubileyi keng nishonlandi."
+    },
+    {
+      "query": "Futbol boʻyicha jahon chempionati qayerda oʻtadi?",
+      "type": "no_answer",
+      "relevant": []
+    },
+    {
+      "query": "Toshkent metrosi qachon qurilgan?",
+      "type": "no_answer",
+      "relevant": []
+    },
+    {
+      "query": "Python dasturlash tilida roʻyxat qanday tuziladi?",
+      "type": "no_answer",
+      "relevant": []
+    },
+    {
+      "query": "Qon bosimini qanday tushirish mumkin?",
+      "type": "no_answer",
+      "relevant": []
+    },
+    {
+      "query": "Bitkoin narxi qancha?",
+      "type": "no_answer",
+      "relevant": []
+    },
+    {
+      "query": "Oyga birinchi boʻlib qadam qoʻygan inson kim?",
+      "type": "no_answer",
+      "relevant": []
+    },
+    {
+      "query": "Choyni qanday toʻgʻri damlash kerak?",
+      "type": "no_answer",
+      "relevant": []
+    },
+    {
+      "query": "Yaponiyaning poytaxti qaysi shahar?",
+      "type": "no_answer",
+      "relevant": []
+    }
+  ]
+}
